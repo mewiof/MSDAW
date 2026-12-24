@@ -1,3 +1,5 @@
+https://github.com/user-attachments/assets/07865d2a-294f-4c89-9be7-fd2fadbd4a79
+
 **MSDAW** (short for _Mewiof's Silly Digital Audio Workstation_) is an experiment in building an Ableton/FL Studio-like app, made with the [Shalltear Engine](https://github.com/mewiof/Shalltear)
 
 ## Features

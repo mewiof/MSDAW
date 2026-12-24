@@ -1,0 +1,27 @@
+{
+	"_type": "UIPanelSettings",
+	"assetId": "b674fcc3d41822ad-2fcc4eca832f5864",
+	"virtualPath": "project://Assets/UI/Studio.slpanel",
+	"scaleMode": "ConstantPhysicalSize",
+	"scale": 1,
+	"referenceDPI": 96,
+	"referenceResolution": [
+		1600,
+		900
+	],
+	"screenMatchMode": "MatchWidthOrHeight",
+	"match": 0,
+	"sortOrder": 0,
+	"font": {
+		"_handle": true,
+		"pointeeType": "0000000000000000",
+		"assetId": "0000000000000000-0000000000000000"
+	},
+	"fontSizePx": 13,
+	"textColor": [
+		0.88,
+		0.88,
+		0.88,
+		1
+	]
+}

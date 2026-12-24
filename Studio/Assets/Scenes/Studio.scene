@@ -1,0 +1,118 @@
+{
+	"_type": "Scene",
+	"formatVersion": 1,
+	"name": "Studio",
+	"nextLocalId": 8,
+	"objects": [
+		{
+			"id": 1,
+			"parent": 0,
+			"type": "17ce5e12f0f23588",
+			"fields": {
+				"_type": "SceneObject",
+				"name": "Camera",
+				"_activeSelf": true,
+				"_localPosition": [
+					0,
+					0,
+					0
+				],
+				"_localRotation": [
+					0,
+					0,
+					0,
+					1
+				],
+				"_localScale": [
+					1,
+					1,
+					1
+				]
+			},
+			"components": [
+				{
+					"id": 2,
+					"type": "54d1b2a64667e32e",
+					"fields": {
+						"_type": "Camera",
+						"_enabledSelf": true,
+						"_fieldOfViewDeg": 60,
+						"_nearPlane": 0.1,
+						"_farPlane": 10,
+						"_priority": 0,
+						"_clearColor": [
+							0.094,
+							0.094,
+							0.094,
+							1
+						],
+						"_passes": []
+					}
+				},
+				{
+					"id": 3,
+					"type": "d87bfdd87292c2dd",
+					"fields": {
+						"_type": "AudioListener",
+						"_enabledSelf": true
+					}
+				}
+			]
+		},
+		{
+			"id": 4,
+			"parent": 0,
+			"type": "17ce5e12f0f23588",
+			"fields": {
+				"_type": "SceneObject",
+				"name": "Studio",
+				"_activeSelf": true,
+				"_localPosition": [
+					0,
+					0,
+					0
+				],
+				"_localRotation": [
+					0,
+					0,
+					0,
+					1
+				],
+				"_localScale": [
+					1,
+					1,
+					1
+				]
+			},
+			"components": [
+				{
+					"id": 5,
+					"type": "3e6782c9f68a616c",
+					"fields": {
+						"_type": "UIPanelRenderer",
+						"_enabledSelf": true,
+						"_document": {
+							"_handle": true,
+							"pointeeType": "UIDocumentAsset",
+							"assetId": "8d80fbe45de06ff0-99b12f1ac2e753b2"
+						},
+						"_panelSettings": {
+							"_handle": true,
+							"pointeeType": "UIPanelSettings",
+							"assetId": "b674fcc3d41822ad-2fcc4eca832f5864"
+						},
+						"_sortOrder": 0
+					}
+				},
+				{
+					"id": 6,
+					"type": "d4e2d5d13db8a936",
+					"fields": {
+						"_type": "StudioApp",
+						"_enabledSelf": true
+					}
+				}
+			]
+		}
+	]
+}

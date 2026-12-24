@@ -1,0 +1,9 @@
+{
+	"formatVersion": 1,
+	"target": "Windows",
+	"settings": {
+		"scenes": [
+			"Assets/Scenes/Studio.scene"
+		]
+	}
+}

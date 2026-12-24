@@ -3,6 +3,7 @@
 #include "Base/Text.h"
 #include "Host/EditorWindow.h"
 #include "Host/VST3Support.h"
+#include "Input/Platform/Linux/LinuxMIDIPort.h"
 #include "pluginterfaces/gui/iplugview.h"
 
 #include <gtest/gtest.h>
@@ -47,6 +48,31 @@ namespace daw::test {
 		EXPECT_TRUE(IsProcessRunning(GetProcessNumber()));
 		EXPECT_FALSE(IsProcessRunning((u32)getppid()));
 		EXPECT_FALSE(IsProcessRunning(0));
+	}
+
+	TEST(LinuxMIDI, ConvertsEvents) {
+		snd_seq_event event = {};
+		event.type = SNDRV_SEQ_EVENT_NOTEON;
+		event.data.note.channel = 2;
+		event.data.note.note = 60;
+		event.data.note.velocity = 100;
+		EXPECT_EQ(ReadSequencerEvent(event), 0x643C92u);
+		event.type = SNDRV_SEQ_EVENT_NOTEOFF;
+		EXPECT_EQ(ReadSequencerEvent(event), 0x643C82u);
+		event = {};
+		event.type = SNDRV_SEQ_EVENT_CONTROLLER;
+		event.data.control.param = 64;
+		event.data.control.value = 127;
+		EXPECT_EQ(ReadSequencerEvent(event), 0x7F40B0u);
+		event.type = SNDRV_SEQ_EVENT_PITCHBEND;
+		event.data.control.value = 0;
+		EXPECT_EQ(ReadSequencerEvent(event), 0x4000E0u);
+		event.data.control.value = 8191;
+		EXPECT_EQ(ReadSequencerEvent(event), 0x7F7FE0u);
+		event.data.control.value = -8192;
+		EXPECT_EQ(ReadSequencerEvent(event), 0x0000E0u);
+		event.type = SNDRV_SEQ_EVENT_CLOCK;
+		EXPECT_FALSE(ReadSequencerEvent(event).has_value());
 	}
 
 	namespace {

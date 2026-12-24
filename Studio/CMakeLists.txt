@@ -14,7 +14,9 @@ else()
 	list(FILTER MSDAW_SOURCES EXCLUDE REGEX "/Platform/Windows/")
 endif()
 
-shalltear_add_module(MSDAW SOURCES ${MSDAW_SOURCES})
+include(CMake/Notices.cmake)
+
+shalltear_add_module(MSDAW SOURCES ${MSDAW_SOURCES} "${MSDAW_NOTICE_SOURCE}")
 target_include_directories(MSDAW PRIVATE Source)
 target_compile_options(MSDAW PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(MSDAW PRIVATE MSDAWCore ${MSDAW_LIBRARIES})

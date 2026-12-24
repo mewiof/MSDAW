@@ -2,6 +2,7 @@
 
 #include "Base/Types.h"
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <vector>

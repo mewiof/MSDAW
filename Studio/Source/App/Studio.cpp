@@ -337,22 +337,15 @@ namespace daw {
 		}
 	}
 
-	static ui::DragPayload MakePayload(std::string_view text) {
-		ui::DragPayload payload;
-		payload.type = StringHash("MSDAW");
-		payload.display = text;
-		return payload;
-	}
-
 	void Studio::StartDrag(DragItem item, std::string_view text) {
 		mDragItem = std::move(item);
-		UISystem::BeginDragPayload(MakePayload(text));
+		mKit.GetDrag().Start(text);
 	}
 
 	void Studio::DropFiles(std::vector<std::filesystem::path> files, Vec2 at) {
 		mDragItem = {};
 		mDragItem.files = std::move(files);
-		mKit.GetContext().DeliverDrop(MakePayload({}), at);
+		mKit.GetContext().DeliverDrop({}, at);
 	}
 
 	void Studio::Say(std::string text) {

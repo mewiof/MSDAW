@@ -168,6 +168,7 @@ VST2 (separate ABI declaration) + VST3 behind `PluginInstance` (parameters, stat
 - `Hint` = tooltip for drawn things. Toolkit tooltips only work on elements
 - `Popup` roots don't inherit styles of the window (use `Kit::Popup`)
 - Style sheet: 1 class per rule. The engine reads `.a.b` as `.b` with a higher rank, a comma list as 1 name (no errors for both)
+- Drags run in `Kit/Drag` (`UISystem::BeginDragPayload` never reaches scene panels)
 - Drops: the engine only asks the innermost element with `onDragOver`. Set it only on canvases taking drops (`Canvas::TakeDrops`)
 
 ## 8. Control channel

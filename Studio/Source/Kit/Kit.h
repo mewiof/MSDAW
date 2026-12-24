@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Kit/Drag.h"
 #include "Kit/Hint.h"
 #include "Kit/Icons.h"
 #include "Kit/TextCache.h"
@@ -21,10 +22,12 @@ namespace daw {
 		TextCache& GetTexts() { return mTexts; }
 		Icons& GetIcons() { return mIcons; }
 		Hint& GetHint() { return mHint; }
+		Drag& GetDrag() { return mDrag; }
 		f32 GetScale() const { return mContext.GetContentScale(); }
 		void Update() {
 			mTexts.Update();
 			mHint.Update();
+			mDrag.Update();
 		}
 
 		ElementHandle Box(ElementHandle parent, std::string_view classes = {});
@@ -61,6 +64,7 @@ namespace daw {
 		TextCache mTexts;
 		Icons mIcons;
 		Hint mHint;
+		Drag mDrag{*this};
 	};
 
 	class IconButton {

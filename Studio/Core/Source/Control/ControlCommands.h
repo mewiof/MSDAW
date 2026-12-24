@@ -1,0 +1,42 @@
+#pragma once
+
+#include "Base/JSON.h"
+#include "Screen/Commands.h"
+#include "Session/Session.h"
+
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace daw {
+	class ControlCommands {
+	public:
+		struct Hooks {
+			std::function<bool(Command)> canRun;
+			std::function<void(Command)> run;
+			std::function<bool(Command)> isOn;
+		};
+		explicit ControlCommands(Session& session, Hooks hooks = {}) : mSession(session), mHooks(std::move(hooks)) {}
+
+		std::string Answer(const std::string& message);
+
+		struct Argument {
+			const char* name = "";
+			const char* type = "";
+			const char* description = "";
+			bool required = false;
+		};
+		struct Call;
+		struct Method {
+			// never rename (used by scripts)
+			const char* name = "";
+			const char* description = "";
+			std::vector<Argument> arguments;
+			Status (*run)(Call& call);
+		};
+		static const std::vector<Method>& GetMethods();
+	private:
+		Session& mSession;
+		Hooks mHooks;
+	};
+}

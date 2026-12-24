@@ -1,0 +1,323 @@
+#include "Control/ControlCommands.h"
+#include "Control/ControlServer.h"
+#include "SessionRig.h"
+
+#include <set>
+
+namespace daw::test {
+	namespace {
+		std::string Quote(const std::filesystem::path& path) { return ToUTF8(path.generic_u16string()); }
+
+		struct ControlTest : ::testing::Test {
+			SessionRig rig;
+			ControlCommands commands{rig.session};
+			std::string error;
+
+			JSONValue Ask(const std::string& method, const std::string& params = "{}") {
+				const std::string answer = commands.Answer(std::format("{{\"jsonrpc\": \"2.0\", \"id\": 7, \"method\": \"{}\", \"params\": {}}}", method, params));
+				EXPECT_EQ(answer.find('\n'), std::string::npos);
+				JSONValue value;
+				EXPECT_TRUE(JSONValue::Parse(answer, value)) << answer;
+				EXPECT_EQ(value["id"].AsInteger(), 7);
+				error = value["error"]["message"].AsString();
+				return value["result"];
+			}
+			u64 AddTrack(const std::string& name) { return (u64)Ask("track.add", std::format("{{\"name\": \"{}\"}}", name))["track"].AsInteger(); }
+		};
+	}
+
+	TEST_F(ControlTest, ReportsInvalidMessages) {
+		const auto getCode = [&](const std::string& message) {
+			JSONValue value;
+			EXPECT_TRUE(JSONValue::Parse(commands.Answer(message), value));
+			return value["error"]["code"].AsInteger();
+		};
+		EXPECT_EQ(getCode("{\"id\": 1,"), -32700);
+		EXPECT_EQ(getCode("{\"id\": 1}"), -32600);
+		EXPECT_EQ(getCode("{\"id\": 1, \"method\": \"song.sing\"}"), -32601);
+		EXPECT_EQ(getCode("{\"id\": 1, \"method\": \"transport.seek\"}"), -32602);
+		EXPECT_EQ(getCode("{\"id\": 1, \"method\": \"transport.seek\", \"params\": {\"beat\": \"four\"}}"), -32602);
+		EXPECT_EQ(getCode("{\"id\": 1, \"method\": \"transport.seek\", \"params\": {\"beat\": 4, \"bar\": 1}}"), -32602);
+		EXPECT_EQ(getCode("{\"id\": 1, \"method\": \"project.undo\"}"), -32000);
+		EXPECT_EQ(commands.Answer("{\"method\": \"transport.seek\", \"params\": {\"beat\": 4}}"), "");
+		EXPECT_EQ(rig.GetDocument().view.selectionStart, 4.0);
+		EXPECT_EQ(Ask("app.info")["marker"].AsNumber(), 4.0);
+		EXPECT_NE(commands.Answer("{\"id\": \"a\", \"method\": \"app.info\"}").find("\"id\": \"a\""), std::string::npos);
+	}
+
+	TEST_F(ControlTest, ListsMethods) {
+		std::set<std::string> names;
+		const JSONValue methods = Ask("rpc.methods");
+		for (const JSONValue& method : methods.Items()) {
+			EXPECT_TRUE(names.insert(method["name"].AsString()).second) << method["name"].AsString();
+			EXPECT_FALSE(method["description"].AsString().empty()) << method["name"].AsString();
+			for (const JSONValue& argument : method["arguments"].Items()) {
+				static const std::set<std::string> kTypes = {"", "string", "number", "integer", "boolean", "array", "object"};
+				EXPECT_TRUE(kTypes.contains(argument["type"].AsString())) << method["name"].AsString();
+			}
+		}
+		EXPECT_EQ(names.size(), ControlCommands::GetMethods().size());
+		EXPECT_TRUE(names.contains("project.get"));
+	}
+
+	TEST_F(ControlTest, BuildsSong) {
+		const u64 bass = AddTrack("Bass");
+		Ask("track.set", std::format("{{\"track\": {}, \"volumeDb\": -6, \"pan\": 0.5, \"mute\": true, \"color\": \"#102030\"}}", bass));
+		EXPECT_EQ(error, "");
+		const JSONValue clip = Ask("clip.addNotes", "{\"track\": \"bass\", \"start\": 4, \"length\": 8, \"notes\": [{\"start\": 0, \"length\": 0.5, \"pitch\": 36, \"velocity\": 90}, {\"start\": 1, \"pitch\": 38}]}");
+		ASSERT_EQ(error, "");
+		Ask("clip.set", std::format("{{\"clip\": {}, \"start\": 2, \"length\": 4, \"name\": \"Riff\"}}", clip["clip"].AsInteger()));
+		Ask("transport.tempo", "{\"bpm\": 174, \"numerator\": 3}");
+		EXPECT_EQ(error, "");
+
+		const JSONValue song = Ask("project.get");
+		EXPECT_EQ(song["bpm"].AsNumber(), 174.0);
+		EXPECT_EQ(song["signature"].At(0).AsInteger(), 3);
+		EXPECT_EQ(song["end"].AsNumber(), 6.0);
+		const JSONValue& track = song["tracks"].At(0);
+		EXPECT_EQ(track["name"].AsString(), "Bass");
+		EXPECT_EQ(track["volumeDb"].AsNumber(), -6.0);
+		EXPECT_EQ(track["pan"].AsNumber(), 0.5);
+		EXPECT_TRUE(track["mute"].AsBool());
+		EXPECT_EQ(track["color"].AsString(), "#102030");
+		EXPECT_EQ(track["clips"].At(0)["name"].AsString(), "Riff");
+		EXPECT_EQ(track["clips"].At(0)["start"].AsNumber(), 2.0);
+		EXPECT_EQ(track["clips"].At(0)["length"].AsNumber(), 4.0);
+
+		const JSONValue notes = Ask("clip.get", std::format("{{\"clip\": {}}}", clip["clip"].AsInteger()));
+		ASSERT_EQ(notes["content"].Items().size(), 2u);
+		EXPECT_EQ(notes["content"].At(1)["pitch"].AsInteger(), 38);
+		EXPECT_EQ(notes["content"].At(1)["length"].AsNumber(), 1.0);
+		Ask("clip.setNotes", std::format("{{\"clip\": {}, \"notes\": [{{\"start\": 3, \"pitch\": 40}}]}}", clip["clip"].AsInteger()));
+		EXPECT_EQ(Ask("clip.get", std::format("{{\"clip\": {}}}", clip["clip"].AsInteger()))["content"].Items().size(), 1u);
+
+		EXPECT_EQ(Ask("project.undo")["undone"].AsString(), "Change Notes");
+		EXPECT_EQ(Ask("clip.get", std::format("{{\"clip\": {}}}", clip["clip"].AsInteger()))["content"].Items().size(), 2u);
+		Ask("project.redo");
+		Ask("clip.remove", std::format("{{\"clip\": {}}}", clip["clip"].AsInteger()));
+		Ask("track.remove", "{\"track\": \"Bass\"}");
+		EXPECT_EQ(error, "");
+		EXPECT_TRUE(rig.Get().tracks.empty());
+		Ask("track.remove", "{\"track\": \"Bass\"}");
+		EXPECT_EQ(error, "no track \"Bass\"");
+	}
+
+	TEST_F(ControlTest, SetsDeviceParameters) {
+		AddTrack("Bass");
+		const u64 crusher = (u64)Ask("device.add", "{\"owner\": \"Bass\", \"type\": \"Bit Crusher\"}")["device"].AsInteger();
+		const u64 rack = (u64)Ask("device.add", "{\"owner\": \"Bass\", \"type\": \"Rack\", \"index\": 0}")["device"].AsInteger();
+		ASSERT_EQ(error, "");
+		Ask("device.set", std::format("{{\"device\": {}, \"values\": {{\"Bits\": 8, \"drive db\": \"12 dB\", \"#1\": 99}}, \"name\": \"Dirt\"}}", crusher));
+		EXPECT_EQ(error, "");
+		const JSONValue device = Ask("device.get", std::format("{{\"device\": {}}}", crusher));
+		EXPECT_EQ(device["title"].AsString(), "Dirt");
+		ASSERT_EQ(device["parameters"].Items().size(), 3u);
+		EXPECT_EQ(device["parameters"].At(0)["value"].AsNumber(), 8.0);
+		EXPECT_EQ(device["parameters"].At(1)["value"].AsNumber(), 40.0);
+		EXPECT_EQ(device["parameters"].At(2)["value"].AsNumber(), 12.0);
+		EXPECT_EQ(Ask("device.get", std::format("{{\"device\": {}, \"filter\": \"down\"}}", crusher))["parameters"].Items().size(), 1u);
+
+		const usize step = rig.GetStep();
+		Ask("device.set", std::format("{{\"device\": {}, \"values\": {{\"Bits\": 4, \"Shine\": 1}}}}", crusher));
+		EXPECT_EQ(error, "no parameter \"Shine\"");
+		EXPECT_EQ(rig.GetStep(), step);
+
+		const JSONValue song = Ask("project.get");
+		const JSONValue& devices = song["tracks"].At(0)["devices"];
+		ASSERT_EQ(devices.Items().size(), 2u);
+		EXPECT_EQ((u64)devices.At(0)["id"].AsInteger(), rack);
+		Ask("device.add", std::format("{{\"owner\": {}, \"type\": \"Limiter\"}}", devices.At(0)["chains"].At(0)["id"].AsInteger()));
+		EXPECT_EQ(error, "");
+		EXPECT_EQ(Ask("project.get")["tracks"].At(0)["devices"].At(0)["chains"].At(0)["devices"].At(0)["type"].AsString(), "Limiter");
+		Ask("device.remove", std::format("{{\"device\": {}}}", rack));
+		EXPECT_EQ(Ask("project.get")["tracks"].At(0)["devices"].Items().size(), 1u);
+	}
+
+	TEST_F(ControlTest, DrawsAutomation) {
+		AddTrack("Bass");
+		Ask("automation.set", "{\"owner\": \"Bass\", \"parameter\": \"Volume\", \"points\": [{\"beat\": 0, \"value\": -12}, {\"beat\": 4, \"value\": \"-3 dB\", \"tension\": 0.5}]}");
+		ASSERT_EQ(error, "");
+		const JSONValue points = Ask("automation.get", "{\"owner\": \"Bass\", \"parameter\": \"Volume\"}")["points"];
+		ASSERT_EQ(points.Items().size(), 2u);
+		EXPECT_EQ(points.At(1)["value"].AsNumber(), -3.0);
+		EXPECT_EQ(points.At(1)["tension"].AsNumber(), 0.5);
+		EXPECT_EQ(Ask("project.get")["tracks"].At(0)["automated"].At(0).AsString(), "Volume");
+		Ask("automation.set", "{\"owner\": \"Bass\", \"parameter\": \"Volume\", \"points\": []}");
+		EXPECT_TRUE(Ask("automation.get", "{\"owner\": \"Bass\", \"parameter\": \"Volume\"}")["points"].Items().empty());
+		Ask("automation.set", "{\"owner\": \"Bass\", \"parameter\": \"Shine\", \"points\": []}");
+		EXPECT_EQ(error, "no parameter \"Shine\"");
+	}
+
+	TEST_F(ControlTest, AddsAndExportsFiles) {
+		AddTrack("Bass");
+		const std::string tone = Quote(rig.MakeFile("Tone.wav"));
+		Ask("clip.addFile", std::format("{{\"track\": \"Bass\", \"start\": 0, \"path\": \"{}\"}}", tone));
+		ASSERT_EQ(error, "");
+		Ask("clip.addFile", "{\"track\": \"Bass\", \"start\": 0, \"path\": \"C:/Gone.wav\"}");
+		EXPECT_NE(error, "");
+
+		const std::string song = Quote(rig.folder / "Song.wav");
+		Ask("export.start", std::format("{{\"path\": \"{}\", \"bits\": 32, \"end\": 1}}", song));
+		ASSERT_EQ(error, "");
+		EXPECT_TRUE(Ask("export.status")["running"].AsBool());
+		rig.FinishExport();
+		const JSONValue status = Ask("export.status");
+		EXPECT_FALSE(status["running"].AsBool());
+		EXPECT_TRUE(status["ok"].AsBool());
+		EXPECT_NEAR(status["peak"].AsNumber(), 0.5, 0.01);
+
+		const std::string file = Quote(rig.folder / "Song.msdaw");
+		Ask("project.save");
+		EXPECT_NE(error, "");
+		Ask("project.new");
+		EXPECT_NE(error, "");
+		Ask("project.save", std::format("{{\"path\": \"{}\"}}", file));
+		EXPECT_EQ(error, "");
+		Ask("project.new");
+		EXPECT_EQ(error, "");
+		EXPECT_TRUE(Ask("project.get")["tracks"].Items().empty());
+		AddTrack("Other");
+		Ask("project.open", std::format("{{\"path\": \"{}\"}}", file));
+		EXPECT_NE(error, "");
+		Ask("project.open", std::format("{{\"path\": \"{}\", \"discard\": true}}", file));
+		EXPECT_EQ(error, "");
+		EXPECT_EQ(Ask("project.get")["tracks"].At(0)["name"].AsString(), "Bass");
+	}
+
+	TEST_F(ControlTest, PluginStateRoundTripsThroughFile) {
+		const TrackID track = rig.AddTrack("Bass");
+		const DeviceID plugin = rig.AddPlugin(track, VST2("Synth"));
+		const std::string file = Quote(rig.folder / "State.bin");
+		Ask("device.saveState", std::format("{{\"device\": {}, \"path\": \"{}\"}}", plugin.value, file));
+		EXPECT_NE(error, "");
+		EXPECT_TRUE(Ask("app.info")["loading"].AsBool());
+		EXPECT_EQ(Ask("project.get")["tracks"].At(0)["devices"].At(0)["state"].AsString(), "loading");
+		rig.Settle();
+		EXPECT_FALSE(Ask("app.info")["loading"].AsBool());
+		EXPECT_EQ(Ask("project.get")["tracks"].At(0)["devices"].At(0)["state"].AsString(), "running");
+		const JSONValue params = Ask("device.get", std::format("{{\"device\": {}}}", plugin.value))["parameters"];
+		ASSERT_FALSE(params.Items().empty());
+		const std::string name = params.At(0)["name"].AsString();
+		const auto set = [&](f64 value) { Ask("device.set", std::format("{{\"device\": {}, \"values\": {{\"{}\": {}}}}}", plugin.value, name, value)); };
+		set(0.75);
+		EXPECT_EQ(error, "");
+		rig.Settle();
+		EXPECT_GT(Ask("device.saveState", std::format("{{\"device\": {}, \"path\": \"{}\"}}", plugin.value, file))["bytes"].AsInteger(), 0);
+		set(0.25);
+		rig.Settle();
+		Ask("device.loadState", std::format("{{\"device\": {}, \"path\": \"{}\"}}", plugin.value, file));
+		EXPECT_EQ(error, "");
+		rig.Settle();
+		EXPECT_NEAR(Ask("device.get", std::format("{{\"device\": {}}}", plugin.value))["parameters"].At(0)["value"].AsNumber(), 0.75, 1e-6);
+	}
+
+	TEST_F(ControlTest, RunsMenuCommands) {
+		Ask("app.run", "{\"command\": \"add-track\"}");
+		EXPECT_EQ(error, "commands need the app's window");
+		std::vector<Command> ran;
+		ControlCommands app(rig.session, {[](Command command) { return command != Command::Undo; }, [&](Command command) { ran.push_back(command); }, [](Command command) { return command == Command::ToggleLoop; }});
+		const auto run = [&](const char* id) { return app.Answer(std::format("{{\"id\": 1, \"method\": \"app.run\", \"params\": {{\"command\": \"{}\"}}}}", id)); };
+		EXPECT_NE(run("add-track").find("result"), std::string::npos);
+		EXPECT_NE(run("undo").find("can't be used right now"), std::string::npos);
+		EXPECT_NE(run("sing").find("no command"), std::string::npos);
+		EXPECT_EQ(ran, std::vector<Command>{Command::AddTrack});
+		JSONValue list;
+		ASSERT_TRUE(JSONValue::Parse(app.Answer("{\"id\": 1, \"method\": \"app.commands\"}"), list));
+		EXPECT_EQ(list["result"].Items().size(), commands::GetAll().size());
+		for (const JSONValue& command : list["result"].Items()) {
+			EXPECT_EQ(command["enabled"].AsBool(), command["id"].AsString() != "undo");
+			EXPECT_EQ(command["on"].AsBool(), command["id"].AsString() == "toggle-loop");
+		}
+	}
+
+	namespace {
+		class Client {
+		public:
+			explicit Client(u16 port) : mSocket(Socket::Connect(port)) { connected = (bool)mSocket; }
+			void Send(const std::string& text) { mSocket.Send(text); }
+			std::string Read(ControlServer& server, usize lines, const std::function<std::string(const std::string&)>& answer) {
+				std::string text;
+				for (u32 i = 0; i < 200 && !closed && (usize)std::ranges::count(text, '\n') < lines; ++i) {
+					server.Pump(answer);
+					if (!mSocket.IsReadable(20))
+						continue;
+					char buffer[4096];
+					const i64 count = mSocket.Receive(buffer);
+					closed = count <= 0;
+					if (!closed)
+						text.append(buffer, (usize)count);
+				}
+				return text;
+			}
+
+			bool connected = false;
+			bool closed = false;
+		private:
+			Socket mSocket;
+		};
+
+		std::string Shout(const std::string& line) { return line == "{quiet}" ? "" : line + "!"; }
+	}
+
+	TEST(ControlServer, AnswersLines) {
+		ControlServer server;
+		ASSERT_TRUE(server.Start(0));
+		EXPECT_TRUE(server.IsRunning());
+		Client first(server.GetPort());
+		Client second(server.GetPort());
+		ASSERT_TRUE(first.connected && second.connected);
+		first.Send("{one}\n{two}\r\n{quiet}\n{thr");
+		first.Send("ee}\n");
+		second.Send("{other}\n");
+		EXPECT_EQ(first.Read(server, 3, Shout), "{one}!\n{two}!\n{three}!\n");
+		EXPECT_EQ(second.Read(server, 1, Shout), "{other}!\n");
+		EXPECT_EQ(server.GetClientCount(), 2u);
+		server.Stop();
+		EXPECT_FALSE(server.IsRunning());
+		first.Read(server, 1, Shout);
+		EXPECT_TRUE(first.closed);
+	}
+
+	TEST(ControlServer, DropsBrowserRequests) {
+		ControlServer server;
+		ASSERT_TRUE(server.Start(0));
+		Client page(server.GetPort());
+		u32 heard = 0;
+		page.Send("POST / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n{\"id\": 1, \"method\": \"project.new\"}\n");
+		page.Read(server, 1, [&](const std::string&) { ++heard; return "x"; });
+		EXPECT_TRUE(page.closed);
+		EXPECT_EQ(heard, 0u);
+	}
+
+	TEST(ControlServer, AcceptsNextClient) {
+		ControlServer server;
+		ASSERT_TRUE(server.Start(0));
+		for (u32 i = 0; i < 40; ++i) {
+			Client client(server.GetPort());
+			ASSERT_TRUE(client.connected) << i;
+			client.Send("{a}\n");
+			ASSERT_EQ(client.Read(server, 1, Shout), "{a}!\n") << i;
+		}
+		u32 heard = 0;
+		{
+			Client client(server.GetPort());
+			client.Send("{last}\n");
+		}
+		for (u32 i = 0; i < 1000 && heard == 0; ++i) {
+			server.Pump([&](const std::string& line) { heard += line == "{last}"; return "x"; });
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		}
+		EXPECT_EQ(heard, 1u);
+	}
+
+	TEST(ControlServer, SecondServerCantUsePort) {
+		ControlServer first;
+		ASSERT_TRUE(first.Start(0));
+		ControlServer second;
+		const Status status = second.Start(first.GetPort());
+		EXPECT_FALSE(status);
+		EXPECT_FALSE(second.IsRunning());
+		first.Stop();
+		EXPECT_TRUE(second.Start(0));
+	}
+}

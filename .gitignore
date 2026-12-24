@@ -35,5 +35,10 @@
 .cache
 build
 
+# packages (.github/scripts)
+/engine/
+/out/
+/packages/
+
 # build/test logs
 *.log

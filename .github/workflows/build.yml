@@ -47,3 +47,114 @@ jobs:
         run: |
           build/MSDAWCoreTests --gtest_brief=1 | tee tests.log
           if grep SKIPPED tests.log; then exit 1; fi
+
+  package:
+    name: Package (${{ matrix.system }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Windows
+            runner: windows-2022
+          - system: Linux
+            runner: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Install Xvfb + software Vulkan
+        if: matrix.system == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth mesa-vulkan-drivers libvulkan1 libx11-6 libxi6 libxrandr2 libxcursor1 libxkbcommon0 libfontconfig1 libcurl4t64
+
+      - name: Read the engine commit
+        id: engine
+        run: echo "commit=$(cat .github/engine-commit.txt)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the engine
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: engine
+          key: engine-${{ matrix.runner }}-${{ steps.engine.outputs.commit }}-${{ hashFiles('.github/scripts/build-engine.sh') }}
+
+      - name: Check out the engine
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: mewiof/Shalltear
+          ref: ${{ steps.engine.outputs.commit }}
+          path: engine
+          submodules: recursive
+
+      - name: Build the engine
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: bash .github/scripts/build-engine.sh
+
+      - name: Save the engine
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: engine
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Build the package
+        run: bash .github/scripts/build-package.sh
+
+      - name: Install software Vulkan
+        if: matrix.system == 'Windows'
+        shell: pwsh
+        run: |
+          $driver = (Get-ChildItem -Recurse engine/External/Prebuilt/lavapipe -Filter lvp_icd.x86_64.json | Select-Object -First 1).FullName
+          # Vulkan loader ignores VK_DRIVER_FILES when elevated
+          reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' /v $driver /t REG_DWORD /d 0 /f /reg:64
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          echo "$(Resolve-Path engine/External/Prebuilt/vulkanrt)" >> $env:GITHUB_PATH
+
+      - name: Test the package
+        run: |
+          mkdir try
+          cd try
+          cmake -E tar xf ../packages/MSDAW-${{ matrix.system }}.*
+          if [ "${{ matrix.system }}" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1600x900x24" node ../Studio/Tools/mcp/smoke.mjs --start MSDAW/MSDAW.x86_64
+          else
+            node ../Studio/Tools/mcp/smoke.mjs --start MSDAW/MSDAW.exe
+          fi
+
+      - name: Upload the package
+        uses: actions/upload-artifact@v7
+        with:
+          name: MSDAW-${{ matrix.system }}
+          path: packages/*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: ${{ github.ref == 'refs/heads/main' && 1 || 7 }}
+
+  release:
+    name: Release
+    needs: [core, package]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download the packages
+        uses: actions/download-artifact@v8
+        with:
+          path: packages
+          merge-multiple: true
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/release.sh

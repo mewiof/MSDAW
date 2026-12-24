@@ -1,6 +1,7 @@
 #include "DSP/Delay.h"
 #include "DSP/Halfband.h"
 #include "DSP/Math.h"
+#include "Devices/MIDIEvent.h"
 
 #include <gtest/gtest.h>
 
@@ -71,5 +72,26 @@ namespace daw::test {
 		}
 		for (usize i = 100; i < in.size(); ++i)
 			ASSERT_NEAR(out[i], in[i - dsp::Halfband::kLatency], 1e-4) << i;
+	}
+
+	TEST(MIDIList, NoteOffsSortBeforeNoteOns) {
+		MIDIList list;
+		list.Add(MIDIEvent::NoteOn(10, 60, 100, 2));
+		list.Add(MIDIEvent::NoteOn(5, 61, 100, 3));
+		list.Add(MIDIEvent::NoteOff(10, 60, 1));
+		list.Add(MIDIEvent::NoteOff(3, 62, 0));
+		list.Sort();
+		std::string order;
+		for (const MIDIEvent& event : list.Get())
+			order += std::to_string(event.note);
+		EXPECT_EQ(order, "0312");
+	}
+
+	TEST(MIDIList, FullListRejectsEvents) {
+		MIDIList list;
+		for (u32 i = 0; i < MIDIList::kCapacity; ++i)
+			ASSERT_TRUE(list.Add(MIDIEvent::NoteOn(0, 60, 100, 0)));
+		EXPECT_FALSE(list.Add(MIDIEvent::NoteOn(0, 60, 100, 0)));
+		EXPECT_EQ(list.GetSpace(), 0u);
 	}
 }

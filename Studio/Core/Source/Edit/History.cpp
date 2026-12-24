@@ -1,0 +1,80 @@
+#include "Edit/History.h"
+
+namespace daw {
+	void History::Reset(Ref<Project> project) {
+		mSteps.clear();
+		mSteps.push_back({"Open", std::move(project)});
+		mIndex = 0;
+		mGesture = nullptr;
+		mMergeKey.clear();
+		MarkSaved();
+	}
+
+	void History::Commit(std::string label, Ref<Project> project, std::string mergeKey) {
+		mGesture = nullptr;
+		if (project == mSteps[mIndex].project)
+			return;
+		mSteps.resize(mIndex + 1);
+		if (!mergeKey.empty() && mergeKey == mMergeKey && mIndex > 0) {
+			mSteps[mIndex].project = std::move(project);
+			return;
+		}
+		mMergeKey = std::move(mergeKey);
+		mSteps.push_back({std::move(label), std::move(project)});
+		if (mSteps.size() > kDepth + 1)
+			mSteps.erase(mSteps.begin());
+		mIndex = mSteps.size() - 1;
+	}
+
+	void History::UpdateGesture(Ref<Project> project) {
+		mGesture = std::move(project);
+	}
+
+	void History::EndGesture(std::string label) {
+		if (Ref<Project> project = std::move(mGesture)) {
+			mGesture = nullptr;
+			mMergeKey.clear();
+			Commit(std::move(label), std::move(project));
+		}
+	}
+
+	void History::JumpTo(usize step) {
+		mGesture = nullptr;
+		mMergeKey.clear();
+		if (step < mSteps.size())
+			mIndex = step;
+	}
+
+	void History::Clear() {
+		const Step current = {"Open", mSteps[mIndex].project};
+		mSteps.assign(1, current);
+		mIndex = 0;
+		mMergeKey.clear();
+	}
+
+	void History::Replace(Ref<Project>& version, Ref<Project> project) {
+		if (mSaved == version)
+			mSaved = project;
+		version = std::move(project);
+	}
+
+	void History::Amend(Ref<Project> project) {
+		Replace(mGesture ? mGesture : mSteps[mIndex].project, std::move(project));
+	}
+
+	void History::AmendBase(Ref<Project> project) {
+		Replace(mSteps[mIndex].project, std::move(project));
+	}
+
+	void History::Rewrite(const std::function<Ref<Project>(const Ref<Project>& project)>& edit) {
+		for (Step& step : mSteps)
+			Replace(step.project, edit(step.project));
+		if (mGesture)
+			mGesture = edit(mGesture);
+	}
+
+	void History::MarkSaved() {
+		mSaved = GetCurrent();
+		mTouched = false;
+	}
+}

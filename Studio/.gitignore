@@ -1,0 +1,9 @@
+/Library/
+/.assets.db
+/Builds/
+/Logs/
+/CMakeUserPresets.json
+/.vscode/
+/.clangd
+/compile_commands.json
+/.cache/

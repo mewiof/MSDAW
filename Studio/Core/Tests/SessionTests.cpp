@@ -167,6 +167,18 @@ namespace daw::test {
 		EXPECT_EQ(engine.GetBeat(), 8.0);
 	}
 
+	TEST(SessionTest, OpenPutsPlayheadOnMarker) {
+		SessionRig rig;
+		const std::filesystem::path path = rig.folder / "Marker.msdaw";
+		rig.session.SetMarker(8.0);
+		ASSERT_TRUE(rig.session.Save(path));
+		rig.session.New();
+		EXPECT_EQ(rig.session.GetEngine().GetBeat(), 0.0);
+		std::vector<std::string> warnings;
+		ASSERT_TRUE(rig.session.Open(path, warnings));
+		EXPECT_EQ(rig.session.GetEngine().GetBeat(), 8.0);
+	}
+
 	TEST(SessionTest, LoopMatchesView) {
 		SessionRig rig;
 		rig.GetDocument().view.loopEnabled = true;

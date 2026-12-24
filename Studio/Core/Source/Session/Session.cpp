@@ -128,6 +128,7 @@ namespace daw {
 		mRecorder.Drop();
 		mMapper.Stop();
 		mEngine.Clear();
+		mEngine.Seek(mDocument.view.selectionStart);
 		mPluginEdits.Clear();
 		mPlugins.Clear();
 		mSamples.Trim(GetFiles(mDocument.Get()));

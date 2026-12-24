@@ -4,6 +4,7 @@
 #include "Base/Notices.h"
 #include "Base/Queue.h"
 #include "Base/Text.h"
+#include "Model/Pitch.h"
 
 #include <gtest/gtest.h>
 
@@ -121,6 +122,18 @@ namespace daw {
 		EXPECT_TRUE(HasWords("kick 02 hard", SplitWords("Hard ki")));
 		EXPECT_FALSE(HasWords("kick 02 soft", SplitWords("Hard ki")));
 		EXPECT_TRUE(HasWords("anything", {}));
+	}
+
+	TEST(Pitch, NamesAndFrequencies) {
+		EXPECT_EQ(GetPitchName(60), "C4");
+		EXPECT_EQ(GetPitchName(0), "C-1");
+		EXPECT_EQ(GetPitchName(70), "A#4");
+		EXPECT_TRUE(IsWhiteKey(64));
+		EXPECT_FALSE(IsWhiteKey(61));
+		EXPECT_EQ(DescribeFrequency(440.0), "A4");
+		EXPECT_EQ(DescribeFrequency(445.0), "A4 +20");
+		EXPECT_EQ(DescribeFrequency(65.0), "C2 -11");
+		EXPECT_EQ(DescribeFrequency(0.0), "");
 	}
 
 	TEST(Text, UniqueNameSkipsTakenNumbers) {

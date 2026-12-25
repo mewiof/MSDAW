@@ -14,6 +14,7 @@ namespace daw::edits {
 	bool CanHold(const Project& project, OwnerID host, const Device& device);
 
 	bool InsertDevice(Draft& draft, OwnerID host, usize index, const Ref<Device>& device);
+	DeviceIDs InsertDevices(Draft& draft, OwnerID host, usize index, const std::vector<Ref<Device>>& devices);
 	void RemoveDevices(Draft& draft, const DeviceIDs& ids);
 	bool MoveDevices(Draft& draft, const DeviceIDs& ids, OwnerID host, usize index);
 	std::vector<Ref<Device>> CopyDevices(const Project& project, const DeviceIDs& ids);

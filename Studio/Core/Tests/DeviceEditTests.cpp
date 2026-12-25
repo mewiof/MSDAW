@@ -227,6 +227,42 @@ namespace daw::test {
 		EXPECT_NE(song.GetDevice(copies[0]).curves[0]->points[0].id, song.GetDevice(limiter).curves[0]->points[0].id);
 	}
 
+	TEST(DeviceEdits, RackTakesSelectedDevicesAlong) {
+		Racks song;
+		const DeviceID rack = song.AddDevice(song.track, "Rack");
+		const DeviceID inner = song.AddDevice(song.FirstChain(rack), "Limiter");
+		song.Apply([&](Draft& draft) { MapMacro(draft, rack, 0, {inner, limiter::Gain, ""}, 0.0, 24.0, 0.0); });
+		const DeviceIDs copies = song.Apply([&](Draft& draft) { return DuplicateDevices(draft, {inner, rack}); });
+		EXPECT_EQ(song.Text(), "Rack[Limiter] Rack[Limiter]");
+		ASSERT_EQ(copies.size(), 1u);
+		const Rack& copy = *song.GetDevice(copies[0]).GetRack();
+		EXPECT_EQ(copy.mappings.at(0).target.owner.value, copy.chains[0]->devices[0]->id.value);
+		EXPECT_TRUE(song.Apply([&](Draft& draft) { return MoveDevices(draft, {inner, rack}, song.other, 0); }));
+		EXPECT_EQ(song.Text(song.GetTrack(song.other).devices), "Rack[Limiter]");
+		EXPECT_EQ(song.GetDevice(rack).GetRack()->mappings.size(), 1u);
+	}
+
+	TEST(DeviceEdits, PastedDevicesLoseDeadTargets) {
+		Racks song;
+		const DeviceID modulator = song.AddDevice(song.track, "Modulator");
+		const DeviceID near = song.AddDevice(song.track, "Limiter");
+		const DeviceID gone = song.AddDevice(song.other, "Limiter");
+		song.Apply([&](Draft& draft) {
+			AddTarget(draft, modulator, {near, limiter::Gain, ""}, 0.0, 6.0);
+			AddTarget(draft, modulator, {gone, limiter::Gain, ""}, 0.0, 6.0);
+		});
+		const std::vector<Ref<Device>> copies = CopyDevices(*song.project, {modulator, near});
+		song.Apply([&](Draft& draft) { RemoveDevices(draft, {gone}); });
+		const DeviceIDs pasted = song.Apply([&](Draft& draft) { return InsertDevices(draft, song.track, 1, copies); });
+		EXPECT_EQ(song.Text(), "Modulator Modulator Limiter Limiter");
+		ASSERT_EQ(pasted.size(), 2u);
+		const Modulator& copy = *song.GetDevice(pasted[0]).GetModulator();
+		ASSERT_EQ(copy.targets.size(), 1u);
+		EXPECT_EQ(copy.targets[0].param.owner.value, pasted[1].value);
+		EXPECT_EQ(song.Apply([&](Draft& draft) { return InsertDevices(draft, song.track, (usize)-1, CloneDevices(copies)); }).size(), 2u);
+		EXPECT_EQ(song.Text(), "Modulator Modulator Limiter Limiter Modulator Limiter");
+	}
+
 	TEST(DeviceEdits, NewSidechainPicksKick) {
 		Racks song;
 		const TrackID kick = song.AddTrack("My Kick 2");

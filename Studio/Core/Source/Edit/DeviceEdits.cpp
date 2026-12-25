@@ -48,6 +48,36 @@ namespace daw::edits {
 		return true;
 	}
 
+	DeviceIDs InsertDevices(Draft& draft, OwnerID host, usize index, const std::vector<Ref<Device>>& devices) {
+		DeviceIDs inserted;
+		for (const Ref<Device>& device : devices) {
+			if (!InsertDevice(draft, host, index, device))
+				continue;
+			index = find::DeviceByID(draft.Get(), device->id).index + 1;
+			inserted.push_back(device->id);
+		}
+		// once all are in, they can point to each other
+		PruneReferences(draft);
+		return inserted;
+	}
+
+	static std::vector<Ref<Device>> FindOutermost(const Project& project, const DeviceIDs& ids) {
+		std::vector<Ref<Device>> found;
+		const std::function<void(const std::vector<Ref<Device>>&)> collect = [&](const std::vector<Ref<Device>>& devices) {
+			for (const Ref<Device>& device : devices) {
+				if (Contains(ids, device->id)) {
+					found.push_back(device);
+				} else if (const Rack* rack = device->GetRack()) {
+					for (const Ref<Chain>& chain : rack->chains)
+						collect(chain->devices);
+				}
+			}
+		};
+		find::ForEachTrack(project.tracks, [&](const Track& track, u32) { collect(track.devices); });
+		collect(project.master->devices);
+		return found;
+	}
+
 	static Ref<Device> TakeDevice(Draft& draft, DeviceID id) {
 		const Draft::DeviceSlot slot = draft.EditDeviceSlot(id);
 		if (!slot)
@@ -73,16 +103,11 @@ namespace daw::edits {
 		const std::vector<Ref<Device>>& devices = track ? track->devices : chain.chain->devices;
 		index = std::min(index, devices.size());
 		const usize before = (usize)std::count_if(devices.begin(), devices.begin() + (i64)index, [&](const Ref<Device>& device) { return Contains(ids, device->id); });
-		for (const DeviceID id : ids) {
-			const DevicePlace place = find::DeviceByID(draft.Get(), id);
-			if (!place || !CanHold(draft.Get(), host, *place.device))
-				return false;
-		}
-		std::vector<Ref<Device>> moving;
-		for (const DeviceID id : ids) {
-			if (Ref<Device> device = TakeDevice(draft, id))
-				moving.push_back(std::move(device));
-		}
+		const std::vector<Ref<Device>> moving = FindOutermost(draft.Get(), ids);
+		if (moving.empty() || !std::all_of(moving.begin(), moving.end(), [&](const Ref<Device>& device) { return CanHold(draft.Get(), host, *device); }))
+			return false;
+		for (const Ref<Device>& device : moving)
+			TakeDevice(draft, device->id);
 		std::vector<Ref<Device>>& target = *draft.EditDevices(host);
 		target.insert(target.begin() + (i64)(index - before), moving.begin(), moving.end());
 		PruneReferences(draft);
@@ -90,28 +115,11 @@ namespace daw::edits {
 	}
 
 	std::vector<Ref<Device>> CopyDevices(const Project& project, const DeviceIDs& ids) {
-		std::vector<Ref<Device>> originals;
-		const std::function<void(const std::vector<Ref<Device>>&)> collect = [&](const std::vector<Ref<Device>>& devices) {
-			for (const Ref<Device>& device : devices) {
-				if (Contains(ids, device->id)) {
-					originals.push_back(device);
-				} else if (const Rack* rack = device->GetRack()) {
-					for (const Ref<Chain>& chain : rack->chains)
-						collect(chain->devices);
-				}
-			}
-		};
-		find::ForEachTrack(project.tracks, [&](const Track& track, u32) { collect(track.devices); });
-		collect(project.master->devices);
-		return CloneDevices(originals);
+		return CloneDevices(FindOutermost(project, ids));
 	}
 
 	DeviceIDs DuplicateDevices(Draft& draft, const DeviceIDs& ids) {
-		std::vector<Ref<Device>> originals;
-		for (const DeviceID id : ids) {
-			if (const Draft::DeviceSlot slot = draft.EditDeviceSlot(id))
-				originals.push_back((*slot.siblings)[slot.index]);
-		}
+		const std::vector<Ref<Device>> originals = FindOutermost(draft.Get(), ids);
 		const std::vector<Ref<Device>> copies = CloneDevices(originals);
 		DeviceIDs result;
 		for (usize i = 0; i < copies.size(); ++i) {

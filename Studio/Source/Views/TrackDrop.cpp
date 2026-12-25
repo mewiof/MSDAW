@@ -88,13 +88,7 @@ namespace daw {
 		mSession.Capture();
 		if (IsCopying()) {
 			const std::vector<Ref<Device>> copies = edits::CopyDevices(mDocument.Get(), devices);
-			devices.clear();
-			mDocument.Apply("Copy Devices", [&](Draft& draft) {
-				for (usize i = 0; i < copies.size(); ++i) {
-					edits::InsertDevice(draft, owner, index + i, copies[i]);
-					devices.push_back(copies[i]->id);
-				}
-			});
+			devices = mDocument.Apply("Copy Devices", [&](Draft& draft) { return edits::InsertDevices(draft, owner, index, copies); });
 		} else {
 			mDocument.Apply("Move Devices", [&](Draft& draft) { edits::MoveDevices(draft, devices, owner, index); });
 		}

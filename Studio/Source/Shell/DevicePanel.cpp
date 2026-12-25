@@ -108,20 +108,10 @@ namespace daw {
 	}
 
 	void DevicePanel::Paste() {
-		std::vector<Ref<Device>> copies = edits::CloneDevices(mWorkspace.copiedDevices);
+		const std::vector<Ref<Device>> copies = edits::CloneDevices(mWorkspace.copiedDevices);
 		const Workspace::Slot slot = mWorkspace.FindSlot(mDocument.Get(), *copies.front());
 		const TrackID track = mWorkspace.GetTrack(mDocument.Get());
-		const std::vector<DeviceID> added = mDocument.Apply(copies.size() > 1 ? "Paste Devices" : "Paste Device", [&](Draft& draft) {
-			std::vector<DeviceID> ids;
-			usize at = slot.index;
-			for (const Ref<Device>& copy : copies) {
-				if (edits::InsertDevice(draft, slot.owner ? slot.owner : OwnerID(track), at, copy))
-					ids.push_back(copy->id);
-				at += at != (usize)-1;
-			}
-			return ids;
-		});
-		mWorkspace.devices.Set(added);
+		mWorkspace.devices.Set(mDocument.Apply(copies.size() > 1 ? "Paste Devices" : "Paste Device", [&](Draft& draft) { return edits::InsertDevices(draft, slot.owner ? slot.owner : OwnerID(track), slot.index, copies); }));
 	}
 
 	void DevicePanel::Run(Command command) {

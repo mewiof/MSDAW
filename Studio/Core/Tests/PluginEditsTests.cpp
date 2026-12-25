@@ -111,6 +111,25 @@ namespace daw::test {
 		}
 	}
 
+	HIDDEN_TEST(PluginEdits, UnchangedValueAddsNoStep) {
+		for (const std::string& file : kFiles) {
+			SCOPED_TRACE(file);
+			SessionRig rig;
+			const DeviceID device = rig.AddPlugin(rig.AddTrack(), file);
+			rig.Settle();
+			rig.session.GetControls().Set(rig.GetParam(device, 1), 0.7);
+			rig.Tick(4);
+			const usize step = rig.GetStep();
+			for (const i32 index : {0, 1}) {
+				rig.Do(device, TestPluginAct::Begin, index);
+				rig.Do(device, TestPluginAct::Edit, index, rig.GetPlugin(device).GetValue((u32)index));
+				rig.Do(device, TestPluginAct::End, index);
+				rig.Tick(4);
+			}
+			EXPECT_EQ(rig.GetStep(), step);
+		}
+	}
+
 	HIDDEN_TEST(PluginEdits, ClosedWindowEndsGesture) {
 		SessionRig rig;
 		const DeviceID device = rig.AddPlugin(rig.AddTrack(), VST2("TestVST2"));

@@ -1,5 +1,7 @@
 #include "Edit/History.h"
 
+#include "Edit/Compare.h"
+
 namespace daw {
 	void History::Reset(Ref<Project> project) {
 		mSteps.clear();
@@ -12,11 +14,20 @@ namespace daw {
 
 	void History::Commit(std::string label, Ref<Project> project, std::string mergeKey) {
 		mGesture = nullptr;
-		if (project == mSteps[mIndex].project)
+		Ref<Project>& current = mSteps[mIndex].project;
+		if (HasSameContents(project, current)) {
+			Follow(project, current);
 			return;
+		}
 		mSteps.resize(mIndex + 1);
 		if (!mergeKey.empty() && mergeKey == mMergeKey && mIndex > 0) {
-			mSteps[mIndex].project = std::move(project);
+			if (HasSameContents(project, mSteps[mIndex - 1].project)) {
+				mSteps.pop_back();
+				--mIndex;
+				mMergeKey.clear();
+			} else {
+				current = std::move(project);
+			}
 			return;
 		}
 		mMergeKey = std::move(mergeKey);
@@ -52,9 +63,13 @@ namespace daw {
 		mMergeKey.clear();
 	}
 
-	void History::Replace(Ref<Project>& version, Ref<Project> project) {
+	void History::Follow(const Ref<Project>& version, const Ref<Project>& project) {
 		if (mSaved == version)
 			mSaved = project;
+	}
+
+	void History::Replace(Ref<Project>& version, Ref<Project> project) {
+		Follow(version, project);
 		version = std::move(project);
 	}
 

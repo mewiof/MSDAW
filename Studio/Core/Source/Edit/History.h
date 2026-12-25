@@ -46,6 +46,7 @@ namespace daw {
 		void Touch() { mTouched = true; }
 	private:
 		void Replace(Ref<Project>& version, Ref<Project> project);
+		void Follow(const Ref<Project>& version, const Ref<Project>& project);
 
 		struct Step {
 			std::string label;

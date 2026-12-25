@@ -1,4 +1,5 @@
 #include "Build.h"
+#include "Edit/Compare.h"
 #include "Edit/History.h"
 
 #include <gtest/gtest.h>
@@ -111,6 +112,72 @@ namespace daw::test {
 		history.Undo();
 		history.Commit("Tempo", WithTempo(history.GetCurrent(), 125.0), "tempo");
 		EXPECT_EQ(history.GetStepCount(), 3u);
+	}
+
+	TEST(History, EditWithoutChangeIsNoStep) {
+		History history(MakeProject());
+		history.Commit("Tempo", WithTempo(history.GetCurrent(), 140.0));
+		history.Undo();
+		const Ref<Project> before = history.GetCurrent();
+		history.Commit("Same", WithTempo(before, 120.0));
+		EXPECT_EQ(history.GetCurrent(), before);
+		EXPECT_TRUE(history.CanRedo());
+		history.UpdateGesture(WithTempo(before, 99.0));
+		history.UpdateGesture(WithTempo(before, 120.0));
+		history.EndGesture("Drag");
+		EXPECT_EQ(history.GetCurrent(), before);
+		EXPECT_FALSE(history.IsModified());
+
+		history.Commit("Tempo", WithTempo(before, 121.0), "tempo");
+		history.Commit("Tempo", WithTempo(before, 120.0), "tempo");
+		EXPECT_EQ(history.GetCurrent(), before);
+		EXPECT_EQ(history.GetStepCount(), 1u);
+		history.Commit("Tempo", WithTempo(before, 122.0), "tempo");
+		EXPECT_EQ(history.GetStepCount(), 2u);
+	}
+
+	TEST(History, ComparesContents) {
+		Song song;
+		const TrackID track = song.AddTrack("A");
+		const ClipID notes = song.AddMIDI(track, 0.0, 4.0, {MakeNote(0.0)});
+		const ClipID audio = song.AddAudio(track, 4.0, 0.0, 1.0);
+		const SequenceID sequence = song.GetClip(notes).GetMIDI()->sequence;
+		const DeviceID rack = song.AddDevice(track, "Rack");
+		const ChainID chain = song.GetDevice(rack).GetRack()->chains[0]->id;
+		const DeviceID limiter = song.AddDevice(chain, "Limiter");
+		const DeviceID modulator = song.AddDevice(track, "Modulator");
+		const DeviceID duck = song.AddDevice(track, "AutoSidechain");
+		const Ref<Device> plugin = MakePluginDevice({});
+		song.Apply([&](Draft& draft) {
+			edits::InsertDevice(draft, chain, 0, plugin);
+			edits::MapMacro(draft, rack, 0, {limiter, 0, ""}, 0.0, 1.0, 0.0);
+			edits::AddTarget(draft, modulator, {limiter, 0, ""}, 0.0, 1.0);
+			edits::AddPoint(draft, {limiter, 0, ""}, 1.0, 1.0);
+		});
+		const auto differs = [&](const std::function<void(Draft& draft)>& edit) {
+			Draft draft(song.project);
+			edit(draft);
+			return !HasSameContents(song.project, draft.Finish());
+		};
+		EXPECT_FALSE(differs([&](Draft& draft) {
+			draft.EditTrack(track);
+			draft.EditClip(notes);
+			draft.EditSequence(sequence);
+			draft.EditDevice(limiter);
+			draft.EditDevice(plugin->id);
+			Draft::Own((*draft.EditCurves(limiter))[0]);
+		}));
+		EXPECT_TRUE(differs([&](Draft& draft) { draft.EditSequence(sequence)->notes[0].velocity = 1; }));
+		EXPECT_TRUE(differs([&](Draft& draft) { draft.EditClip(notes)->GetMIDI()->offset = 1.0; }));
+		EXPECT_TRUE(differs([&](Draft& draft) { draft.EditClip(audio)->GetAudio()->warp.grainMs = 1.0f; }));
+		EXPECT_TRUE(differs([&](Draft& draft) { draft.EditDevice(limiter)->values[1] -= 1.0; }));
+		EXPECT_TRUE(differs([&](Draft& draft) { Draft::Own((*draft.EditCurves(limiter))[0]).points[0].tension = 0.5f; }));
+		EXPECT_TRUE(differs([&](Draft& draft) { draft.EditDevice(rack)->GetRack()->mappings[0].maximum = 0.5; }));
+		EXPECT_TRUE(differs([&](Draft& draft) { draft.EditDevice(modulator)->GetModulator()->targets[0].enabled = false; }));
+		EXPECT_TRUE(differs([&](Draft& draft) { draft.EditDevice(duck)->GetSidechain()->source = track; }));
+		EXPECT_TRUE(differs([&](Draft& draft) { draft.EditDevice(plugin->id)->GetPlugin()->state = std::make_shared<PluginStateCell>(); }));
+		EXPECT_TRUE(differs([&](Draft& draft) { draft.EditChain(chain)->mixer.mute = true; }));
+		EXPECT_TRUE(differs([&](Draft& draft) { edits::DeleteClips(draft, {audio}); }));
 	}
 
 	TEST(History, LimitsSteps) {

@@ -54,6 +54,18 @@ namespace daw::test {
 		EXPECT_EQ(notes.Text(), "60@0+0.25 60@1+0.1 60@2+0.5");
 	}
 
+	TEST(NoteEdits, EndsStayOnLargeGrid) {
+		Notes notes({MakeNote(2.0, 8.0)});
+		notes.Apply([&](Draft& draft) { ResizeNotes(draft, notes.sequence, notes.All(), -6.0, 4.0); });
+		EXPECT_EQ(notes.Text(), "60@2+2");
+		notes.Apply([&](Draft& draft) { ResizeNotes(draft, notes.sequence, notes.All(), -4.0, 4.0); });
+		EXPECT_EQ(notes.Text(), "60@2+2");
+		notes.Apply([&](Draft& draft) { ResizeNotesLeft(draft, notes.sequence, notes.All(), 2.0, 4.0); });
+		EXPECT_EQ(notes.Text(), "60@2+2");
+		notes.Apply([&](Draft& draft) { ResizeNotes(draft, notes.sequence, notes.All(), -4.0); });
+		EXPECT_EQ(notes.Text(), std::format("60@2+{:g}", kMinNoteLength));
+	}
+
 	TEST(NoteEdits, StartResizeKeepsEnd) {
 		Notes notes({MakeNote(1.0, 1.0), MakeNote(2.0, 0.25)});
 		notes.Apply([&](Draft& draft) { ResizeNotesLeft(draft, notes.sequence, notes.All(), 0.5, 0.25); });

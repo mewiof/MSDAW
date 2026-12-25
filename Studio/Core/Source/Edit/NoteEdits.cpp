@@ -1,5 +1,7 @@
 #include "Edit/NoteEdits.h"
 
+#include "Edit/Resize.h"
+
 #include <algorithm>
 #include <cmath>
 #include <unordered_set>
@@ -69,16 +71,15 @@ namespace daw::edits {
 		});
 	}
 
-	void ResizeNotes(Draft& draft, SequenceID sequence, const NoteIDs& ids, f64 beats, f64 minLength) {
-		EditNotes(draft, sequence, ids, [&](Note& note) { note.duration = std::max({note.duration + beats, std::min(minLength, note.duration), kMinNoteLength}); });
+	void ResizeNotes(Draft& draft, SequenceID sequence, const NoteIDs& ids, f64 beats, f64 step) {
+		EditNotes(draft, sequence, ids, [&](Note& note) { note.duration += LimitResize(note.duration, beats, step, kMinNoteLength); });
 	}
 
-	void ResizeNotesLeft(Draft& draft, SequenceID sequence, const NoteIDs& ids, f64 beats, f64 minLength) {
+	void ResizeNotesLeft(Draft& draft, SequenceID sequence, const NoteIDs& ids, f64 beats, f64 step) {
 		EditNotes(draft, sequence, ids, [&](Note& note) {
-			const f64 end = note.GetEnd();
-			const f64 latest = end - std::max(std::min(minLength, note.duration), kMinNoteLength);
-			note.start = std::clamp(note.start + beats, 0.0, std::max(latest, 0.0));
-			note.duration = end - note.start;
+			const f64 change = std::max(-LimitResize(note.duration, -beats, step, kMinNoteLength), -note.start);
+			note.start += change;
+			note.duration -= change;
 		});
 	}
 

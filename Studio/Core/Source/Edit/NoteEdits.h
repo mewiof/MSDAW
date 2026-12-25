@@ -15,8 +15,8 @@ namespace daw::edits {
 	void DeleteNotes(Draft& draft, SequenceID sequence, const NoteIDs& ids);
 
 	void MoveNotes(Draft& draft, SequenceID sequence, const NoteIDs& ids, f64 beats, i32 semitones, f64 earliest = 0.0);
-	void ResizeNotes(Draft& draft, SequenceID sequence, const NoteIDs& ids, f64 beats, f64 minLength = kMinNoteLength);
-	void ResizeNotesLeft(Draft& draft, SequenceID sequence, const NoteIDs& ids, f64 beats, f64 minLength = kMinNoteLength);
+	void ResizeNotes(Draft& draft, SequenceID sequence, const NoteIDs& ids, f64 beats, f64 step = kMinNoteLength);
+	void ResizeNotesLeft(Draft& draft, SequenceID sequence, const NoteIDs& ids, f64 beats, f64 step = kMinNoteLength);
 	void SetVelocities(Draft& draft, SequenceID sequence, const std::unordered_map<NoteID, u8>& velocities);
 	void OffsetVelocity(Draft& draft, SequenceID sequence, const NoteIDs& ids, i32 amount);
 

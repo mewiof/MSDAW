@@ -2,120 +2,108 @@
 
 #include "Devices/DeviceTypes.h"
 #include "Edit/DeviceEdits.h"
+#include "Edit/ParamRules.h"
 
 #include <format>
 
 namespace daw {
-	std::optional<ParamSpec> Controls::GetSpec(const ParamRef& param) const {
-		if (const ParamSpec* spec = edits::FindSpec(mDocument.Get(), param))
-			return *spec;
-		const DeviceID device = {param.owner.value};
-		const PluginInstance* instance = mHost.Find(device);
+	OwnerPlace Controls::Find(OwnerID owner) const {
+		if (mOwners.GetProject() != mDocument.GetRef())
+			mOwners = OwnerIndex(mDocument.GetRef());
+		return mOwners.Find(owner);
+	}
+
+	Controls::PluginKnob Controls::FindKnob(const ParamRef& param) const {
+		PluginInstance* instance = mHost.Find({param.owner.value});
 		const u32 index = instance ? instance->FindParam(param.key) : 0;
-		if (!instance || index == instance->GetParamCount()) {
-			const DevicePlace place = find::DeviceByID(mDocument.Get(), device);
-			if (instance || !place || !place.device->GetPlugin())
-				return std::nullopt;
-			ParamSpec spec;
-			spec.key = param.key;
-			spec.id = param.name;
-			return spec;
-		}
-		const PluginParam& info = instance->GetParams()[index];
+		return instance && index < instance->GetParamCount() ? PluginKnob{instance, index} : PluginKnob();
+	}
+
+	std::optional<ParamSpec> Controls::GetSpec(const ParamRef& param) const {
+		const OwnerPlace owner = Find(param.owner);
+		if (const ParamSpec* spec = edits::FindSpec(owner, param.key))
+			return *spec;
 		ParamSpec spec;
 		spec.key = param.key;
-		spec.id = info.name;
-		spec.initial = info.initial;
-		spec.automatable = info.IsKnob();
+		if (const PluginKnob knob = FindKnob(param)) {
+			spec.id = knob.GetInfo().name;
+			spec.initial = knob.GetInfo().initial;
+			spec.automatable = knob.GetInfo().IsKnob();
+			return spec;
+		}
+		if (!owner.device || !owner.device->GetPlugin() || mHost.Find(owner.device->id))
+			return std::nullopt;
+		spec.id = param.name;
 		return spec;
 	}
 
 	std::string Controls::GetName(const ParamRef& param) const {
-		const DevicePlace place = find::DeviceByID(mDocument.Get(), {param.owner.value});
-		if (place && place.device->GetRack() && param.key < kMacroCount && !place.device->GetRack()->macros[param.key].title.empty())
-			return place.device->GetRack()->macros[param.key].title;
-		const std::optional<ParamSpec> spec = GetSpec(param);
-		return spec ? spec->GetLabel() : param.name;
+		const OwnerPlace owner = Find(param.owner);
+		if (const Rack* rack = owner.device ? owner.device->GetRack() : nullptr; rack && param.key < kMacroCount && !rack->macros[param.key].title.empty())
+			return rack->macros[param.key].title;
+		if (const ParamSpec* spec = edits::FindSpec(owner, param.key))
+			return spec->GetLabel();
+		const PluginKnob knob = FindKnob(param);
+		return knob ? knob.GetInfo().name : param.name;
 	}
 
 	std::string Controls::Describe(const ParamRef& param) const {
 		const std::string name = GetName(param);
-		if (const Track* track = find::TrackByID(mDocument.Get(), {param.owner.value}))
-			return std::format("{}: {}", track->name, name);
-		if (const ChainPlace place = find::ChainByID(mDocument.Get(), {param.owner.value}))
-			return std::format("{}: {}", place.chain->name, name);
-		if (const DevicePlace place = find::DeviceByID(mDocument.Get(), {param.owner.value}))
-			return std::format("{}: {}", GetDeviceTitle(*place.device), name);
-		return name;
+		const OwnerPlace owner = Find(param.owner);
+		if (!owner)
+			return name;
+		return std::format("{}: {}", owner.device ? GetDeviceTitle(*owner.device) : owner.chain ? owner.chain->name : owner.track->name, name);
 	}
 
-	std::vector<ParamRef> Controls::List(OwnerID owner) const {
-		const Project& project = mDocument.Get();
+	std::vector<ParamRef> Controls::List(OwnerID id) const {
 		std::vector<ParamRef> list;
-		const auto add = [&](const ParamSpec& spec) { list.push_back({owner, spec.key, spec.id}); };
-		if (const Track* track = find::TrackByID(project, {owner.value})) {
-			add(GetMixerSpec(MixerParam::Volume));
-			add(GetMixerSpec(MixerParam::Pan));
-			if (track->IsMaster())
-				add(GetMixerSpec(MixerParam::BPM));
-		} else if (find::ChainByID(project, {owner.value})) {
-			add(GetMixerSpec(MixerParam::Volume));
-			add(GetMixerSpec(MixerParam::Pan));
-		} else if (const DevicePlace place = find::DeviceByID(project, {owner.value})) {
-			if (const PluginInstance* instance = mHost.Find(place.device->id)) {
-				for (const PluginParam& param : instance->GetParams()) {
-					if (param.IsKnob())
-						list.push_back({owner, param.key, param.name});
-				}
-			} else if (const DeviceType* type = FindDeviceType(place.device->type)) {
-				const Rack* rack = place.device->GetRack();
-				for (const ParamSpec& spec : type->params) {
-					if (!rack || spec.key < rack->macroCount)
-						add(spec);
-				}
+		const OwnerPlace owner = Find(id);
+		if (const PluginInstance* instance = owner.device ? mHost.Find(owner.device->id) : nullptr) {
+			for (const PluginParam& param : instance->GetParams()) {
+				if (param.IsKnob())
+					list.push_back({id, param.key, param.name});
 			}
+			return list;
+		}
+		const Rack* rack = owner.device ? owner.device->GetRack() : nullptr;
+		for (ParamKey key = 0; !rack || key < rack->macroCount; ++key) {
+			const ParamSpec* spec = edits::FindSpec(owner, key);
+			if (!spec)
+				break;
+			list.push_back({id, key, spec->id});
 		}
 		return list;
 	}
 
 	std::string Controls::Format(const ParamRef& param, f64 value) const {
-		if (const ParamSpec* spec = edits::FindSpec(mDocument.Get(), param))
+		if (const ParamSpec* spec = edits::FindSpec(Find(param.owner), param.key))
 			return params::Format(*spec, value);
-		if (const PluginInstance* instance = mHost.Find({param.owner.value})) {
-			if (const u32 index = instance->FindParam(param.key); index < instance->GetParamCount()) {
-				if (const std::optional<std::string> text = instance->Format(index, value))
-					return *text;
-			}
+		if (const PluginKnob knob = FindKnob(param)) {
+			if (const std::optional<std::string> text = knob.instance->Format(knob.index, value))
+				return *text;
 		}
 		return std::format("{:.1f} %", value * 100.0);
 	}
 
 	std::optional<f64> Controls::Parse(const ParamRef& param, const std::string& text) const {
-		if (const ParamSpec* spec = edits::FindSpec(mDocument.Get(), param)) {
-			f64 value = 0.0;
+		f64 value = 0.0;
+		if (const ParamSpec* spec = edits::FindSpec(Find(param.owner), param.key))
 			return params::Parse(*spec, text, value) ? std::optional(value) : std::nullopt;
-		}
-		if (PluginInstance* instance = mHost.Find({param.owner.value})) {
-			if (const u32 index = instance->FindParam(param.key); index < instance->GetParamCount()) {
-				if (const std::optional<f64> value = instance->Parse(index, text))
-					return value;
-			}
+		if (const PluginKnob knob = FindKnob(param)) {
+			if (const std::optional<f64> parsed = knob.instance->Parse(knob.index, text))
+				return parsed;
 		}
 		ParamSpec percent;
 		percent.unit = ParamUnit::Percent;
 		percent.maximum = 100.0;
-		f64 value = 0.0;
 		return params::Parse(percent, text, value) ? std::optional(value / 100.0) : std::nullopt;
 	}
 
 	f64 Controls::GetValue(const ParamRef& param) const {
-		if (const std::optional<f64> stored = edits::GetParam(mDocument.Get(), param))
+		if (const std::optional<f64> stored = edits::GetParam(mDocument.Get(), Find(param.owner), param.key))
 			return *stored;
-		if (const PluginInstance* instance = mHost.Find({param.owner.value})) {
-			if (const u32 index = instance->FindParam(param.key); index < instance->GetParamCount())
-				return instance->GetValue(index);
-		}
-		return 0.0;
+		const PluginKnob knob = FindKnob(param);
+		return knob ? knob.instance->GetValue(knob.index) : 0.0;
 	}
 
 	bool Controls::Prepare(const ParamRef& param) {

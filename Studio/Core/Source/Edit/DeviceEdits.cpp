@@ -3,6 +3,7 @@
 #include "Base/Text.h"
 #include "Devices/DeviceTypes.h"
 #include "Edit/Clone.h"
+#include "Edit/ParamRules.h"
 
 #include <algorithm>
 #include <functional>
@@ -10,19 +11,6 @@
 namespace daw::edits {
 	static bool Contains(const DeviceIDs& ids, DeviceID id) {
 		return std::find(ids.begin(), ids.end(), id) != ids.end();
-	}
-
-	static bool RackContains(const Rack& rack, OwnerID owner);
-
-	static bool ContainsOwner(const std::vector<Ref<Device>>& devices, OwnerID owner) {
-		return std::any_of(devices.begin(), devices.end(), [&](const Ref<Device>& device) {
-			const Rack* rack = device->GetRack();
-			return device->id.value == owner.value || (rack && RackContains(*rack, owner));
-		});
-	}
-
-	static bool RackContains(const Rack& rack, OwnerID owner) {
-		return std::any_of(rack.chains.begin(), rack.chains.end(), [&](const Ref<Chain>& chain) { return chain->id.value == owner.value || ContainsOwner(chain->devices, owner); });
 	}
 
 	static u32 GetHeight(const Device& device) {
@@ -45,7 +33,7 @@ namespace daw::edits {
 	}
 
 	bool CanHold(const Project& project, OwnerID host, const Device& device) {
-		if (device.GetRack() && RackContains(*device.GetRack(), host))
+		if (device.GetRack() && find::HasOwner(*device.GetRack(), host))
 			return false;
 		return GetDepth(project, host) + GetHeight(device) <= kMaxRackDepth;
 	}
@@ -211,7 +199,7 @@ namespace daw::edits {
 		const auto pointsNowhere = [&](const ParamRef& param) { return !find::TrackOfOwner(project, param.owner); };
 		const auto check = [&](const Device& device) {
 			if (const Rack* rack = device.GetRack()) {
-				if (std::any_of(rack->mappings.begin(), rack->mappings.end(), [&](const Mapping& mapping) { return !RackContains(*rack, mapping.target.owner); }))
+				if (std::any_of(rack->mappings.begin(), rack->mappings.end(), [&](const Mapping& mapping) { return !find::HasOwner(*rack, mapping.target.owner); }))
 					broken.push_back(device.id);
 			}
 			if (const Modulator* modulator = device.GetModulator()) {
@@ -224,62 +212,22 @@ namespace daw::edits {
 		for (const DeviceID id : broken) {
 			Device& device = *draft.EditDevice(id);
 			if (Rack* rack = device.GetRack())
-				std::erase_if(rack->mappings, [&](const Mapping& mapping) { return !RackContains(*rack, mapping.target.owner); });
+				std::erase_if(rack->mappings, [&](const Mapping& mapping) { return !find::HasOwner(*rack, mapping.target.owner); });
 			if (Modulator* modulator = device.GetModulator())
 				std::erase_if(modulator->targets, [&](const ModulatorTarget& target) { return !find::TrackOfOwner(draft.Get(), target.param.owner); });
 		}
 	}
 
-	static const ParamSpec* FindMixerSpec(ParamKey key, bool master) {
-		return key <= (ParamKey)(master ? MixerParam::BPM : MixerParam::Pan) ? &GetMixerSpec((MixerParam)key) : nullptr;
-	}
-
 	const ParamSpec* FindSpec(const Project& project, const ParamRef& param) {
-		if (const Track* track = find::TrackByID(project, {param.owner.value}))
-			return FindMixerSpec(param.key, track->IsMaster());
-		if (find::ChainByID(project, {param.owner.value}))
-			return FindMixerSpec(param.key, false);
-		const DevicePlace place = find::DeviceByID(project, {param.owner.value});
-		if (!place || place.device->GetPlugin())
-			return nullptr;
-		const DeviceType* type = FindDeviceType(place.device->type);
-		return type && param.key < type->params.size() ? &type->params[param.key] : nullptr;
+		return FindSpec(find::OwnerByID(project, param.owner), param.key);
 	}
 
 	bool CanAutomate(const Project& project, const ParamRef& param) {
-		const ParamSpec* spec = FindSpec(project, param);
-		return !spec || spec->automatable;
-	}
-
-	static std::optional<f64> GetMixerParam(const Mixer& mixer, ParamKey key) {
-		if (key == (ParamKey)MixerParam::Volume)
-			return mixer.volumeDb;
-		if (key == (ParamKey)MixerParam::Pan)
-			return mixer.pan;
-		return {};
+		return CanAutomate(find::OwnerByID(project, param.owner), param.key);
 	}
 
 	std::optional<f64> GetParam(const Project& project, const ParamRef& param) {
-		if (const Track* track = find::TrackByID(project, {param.owner.value})) {
-			if (track->IsMaster() && param.key == (ParamKey)MixerParam::BPM)
-				return project.bpm;
-			return GetMixerParam(track->mixer, param.key);
-		}
-		if (const ChainPlace place = find::ChainByID(project, {param.owner.value}))
-			return GetMixerParam(place.chain->mixer, param.key);
-		const DevicePlace place = find::DeviceByID(project, {param.owner.value});
-		if (!place)
-			return {};
-		if (const Plugin* plugin = place.device->GetPlugin()) {
-			for (const PluginParamValue& value : plugin->values) {
-				if (value.key == param.key)
-					return value.value;
-			}
-			return {};
-		}
-		if (param.key < place.device->values.size())
-			return place.device->values[param.key];
-		return {};
+		return GetParam(project, find::OwnerByID(project, param.owner), param.key);
 	}
 
 	static void SetMixerParam(Mixer& mixer, ParamKey key, f64 value) {
@@ -290,22 +238,19 @@ namespace daw::edits {
 	}
 
 	void SetParam(Draft& draft, const ParamRef& param, f64 value) {
-		if (draft.Get().master->id.value == param.owner.value && param.key == (ParamKey)MixerParam::BPM) {
+		const OwnerPlace owner = find::OwnerByID(draft.Get(), param.owner);
+		if (!owner)
+			return;
+		if (owner.IsMaster() && param.key == (ParamKey)MixerParam::BPM) {
 			draft.EditProject().bpm = params::Clamp(GetMixerSpec(MixerParam::BPM), value);
 			return;
 		}
-		if (Track* track = draft.EditTrack({param.owner.value})) {
-			SetMixerParam(track->mixer, param.key, value);
+		if (!owner.device) {
+			SetMixerParam(owner.chain ? draft.EditChain(owner.chain->id)->mixer : draft.EditTrack(owner.track->id)->mixer, param.key, value);
 			return;
 		}
-		if (Chain* chain = draft.EditChain({param.owner.value})) {
-			SetMixerParam(chain->mixer, param.key, value);
-			return;
-		}
-		const ParamSpec* spec = FindSpec(draft.Get(), param);
-		Device* device = draft.EditDevice({param.owner.value});
-		if (!device)
-			return;
+		const ParamSpec* spec = FindSpec(owner, param.key);
+		Device* device = draft.EditDevice(owner.device->id);
 		if (Plugin* plugin = device->GetPlugin()) {
 			const auto at = std::lower_bound(plugin->values.begin(), plugin->values.end(), param.key, [](const PluginParamValue& entry, ParamKey key) { return entry.key < key; });
 			value = std::clamp(value, 0.0, 1.0);
@@ -373,8 +318,8 @@ namespace daw::edits {
 	}
 
 	bool CanMap(const Project& project, DeviceID rack, const ParamRef& target) {
-		const DevicePlace place = find::DeviceByID(project, rack);
-		return place && place.device->GetRack() && RackContains(*place.device->GetRack(), target.owner) && CanAutomate(project, target);
+		const OwnerPlace place = find::OwnerByID(project, rack);
+		return place.device && CanMap(*place.device, find::OwnerByID(project, target.owner), target.key);
 	}
 
 	void MapMacro(Draft& draft, DeviceID rackID, u32 macro, const ParamRef& target, f64 minimum, f64 maximum, f64 position) {
@@ -411,8 +356,8 @@ namespace daw::edits {
 	}
 
 	bool CanModulate(const Project& project, DeviceID modulator, const ParamRef& target) {
-		const bool tempo = target.owner.value == project.master->id.value && target.key == (ParamKey)MixerParam::BPM;
-		return !tempo && target.owner.value != modulator.value && CanAutomate(project, target);
+		const OwnerPlace place = find::OwnerByID(project, modulator);
+		return place.device && CanModulate(*place.device, find::OwnerByID(project, target.owner), target.key);
 	}
 
 	void AddTarget(Draft& draft, DeviceID id, const ParamRef& target, f64 minimum, f64 maximum) {

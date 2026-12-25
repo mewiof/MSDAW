@@ -10,6 +10,7 @@
 
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace daw {
@@ -73,6 +74,17 @@ namespace daw {
 		explicit operator bool() const { return chain != nullptr; }
 	};
 
+	// chain = the owner or around the device
+	struct OwnerPlace {
+		const Track* track = nullptr;
+		const Chain* chain = nullptr;
+		const Device* device = nullptr;
+
+		explicit operator bool() const { return track != nullptr; }
+		bool IsMaster() const { return track && track->IsMaster() && !chain && !device; }
+		OwnerID GetID() const { return device ? OwnerID(device->id) : chain ? OwnerID(chain->id) : track ? OwnerID(track->id) : OwnerID(); }
+	};
+
 	namespace find {
 		const Track* TrackByID(const Project& project, TrackID id);
 		const Track* ParentOf(const Project& project, TrackID id);
@@ -82,6 +94,7 @@ namespace daw {
 		const Sequence* SequenceByID(const Project& project, SequenceID id);
 		const Curve* CurveByKey(const std::vector<Ref<Curve>>& curves, ParamKey key);
 
+		OwnerPlace OwnerByID(const Project& project, OwnerID owner);
 		const Track* TrackOfOwner(const Project& project, OwnerID owner);
 		const std::vector<Ref<Curve>>* CurvesOfOwner(const Project& project, OwnerID owner);
 
@@ -89,9 +102,23 @@ namespace daw {
 		void ForEachDevice(const std::vector<Ref<Device>>& devices, const std::function<void(const Device&)>& visit);
 
 		bool HasInstrument(const std::vector<Ref<Device>>& devices);
+		bool HasOwner(const Track& track, OwnerID owner);
+		bool HasOwner(const Rack& rack, OwnerID owner);
 
 		u32 CountSequenceUsers(const Project& project, SequenceID id);
 
 		bool IsInside(const Track& root, TrackID id);
 	}
+
+	class OwnerIndex {
+	public:
+		OwnerIndex() = default;
+		explicit OwnerIndex(Ref<Project> project);
+
+		const Ref<Project>& GetProject() const { return mProject; }
+		OwnerPlace Find(OwnerID owner) const;
+	private:
+		Ref<Project> mProject;
+		std::vector<std::pair<OwnerID, OwnerPlace>> mPlaces;
+	};
 }

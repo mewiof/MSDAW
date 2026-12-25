@@ -10,6 +10,7 @@
 #include "Edit/TrackEdits.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <format>
 
@@ -66,18 +67,33 @@ namespace daw {
 				return track ? OwnerID(track->id) : OwnerID();
 			}
 			const OwnerID owner = DeviceID{(u64)call.in["owner"].AsInteger()};
-			if (!find::TrackOfOwner(call.Get(), owner))
+			if (!call.session.GetControls().Find(owner))
 				status = Status::Error(std::format("no track/chain/device {}", owner.value));
 			return owner;
 		}
 
-		std::optional<ParamRef> FindParam(Call& call, OwnerID owner, std::string_view name, Status& status) {
+		struct NamedParam {
+			ParamRef param;
+			std::string name;
+		};
+
+		std::vector<NamedParam> ListParams(Call& call, OwnerID owner) {
 			const Controls& controls = call.session.GetControls();
-			for (const ParamRef& param : controls.List(owner)) {
-				const std::optional<ParamSpec> spec = controls.GetSpec(param);
-				if (EqualsNoCase(controls.GetName(param), name) || (spec && EqualsNoCase(spec->id, name)) || std::format("#{}", param.key) == name)
-					return param;
+			std::vector<NamedParam> params;
+			for (ParamRef& param : controls.List(owner)) {
+				std::string name = controls.GetName(param);
+				params.push_back({std::move(param), std::move(name)});
 			}
+			return params;
+		}
+
+		std::optional<ParamRef> FindParam(const std::vector<NamedParam>& params, std::string_view name, Status& status) {
+			ParamKey key = 0;
+			const char* end = name.data() + name.size();
+			const bool byKey = name.starts_with('#') && std::from_chars(name.data() + 1, end, key) == std::from_chars_result{end, std::errc()};
+			const auto found = std::ranges::find_if(params, [&](const NamedParam& entry) { return (byKey && entry.param.key == key) || EqualsNoCase(entry.name, name) || EqualsNoCase(entry.param.name, name); });
+			if (found != params.end())
+				return found->param;
 			status = Status::Error(std::format("no parameter \"{}\"", name));
 			return std::nullopt;
 		}
@@ -209,14 +225,15 @@ namespace daw {
 			out.EndObject();
 		}
 
-		void WriteParam(Call& call, const ParamRef& param) {
+		void WriteParam(Call& call, const NamedParam& entry) {
 			JSONWriter& out = call.out;
+			const ParamRef& param = entry.param;
 			const Controls& controls = call.session.GetControls();
 			const std::optional<ParamSpec> spec = controls.GetSpec(param);
 			if (!spec)
 				return;
 			const f64 value = controls.GetValue(param);
-			out.BeginObject().Field("name", controls.GetName(param)).Field("key", param.key).Field("value", value).Field("text", controls.Format(param, value));
+			out.BeginObject().Field("name", entry.name).Field("key", param.key).Field("value", value).Field("text", controls.Format(param, value));
 			out.Field("minimum", spec->minimum).Field("maximum", spec->maximum);
 			if (!spec->choices.empty()) {
 				out.Key("choices").BeginArray();
@@ -632,12 +649,12 @@ namespace daw {
 			const DevicePlace place = FindDevice(call, status);
 			if (!place)
 				return status;
-			const std::string filter = Lower(call.in["filter"].AsString());
+			const std::vector<std::string> filter = SplitWords(call.in["filter"].AsString());
 			call.out.BeginObject();
 			WriteDevice(call, *place.device);
 			call.out.Field("track", place.track->id.value).Key("parameters").BeginArray();
-			for (const ParamRef& param : call.session.GetControls().List(place.device->id)) {
-				if (filter.empty() || HasWords(Lower(call.session.GetControls().GetName(param)), SplitWords(filter)))
+			for (const NamedParam& param : ListParams(call, place.device->id)) {
+				if (HasWords(Lower(param.name), filter))
 					WriteParam(call, param);
 			}
 			call.out.EndArray().EndObject();
@@ -651,8 +668,9 @@ namespace daw {
 				return status;
 			const DeviceID id = place.device->id;
 			std::vector<Controls::Turn> turns;
+			const std::vector<NamedParam> params = call.Has("values") ? ListParams(call, id) : std::vector<NamedParam>();
 			for (const auto& [name, value] : call.in["values"].Members()) {
-				const std::optional<ParamRef> param = FindParam(call, id, name, status);
+				const std::optional<ParamRef> param = FindParam(params, name, status);
 				const std::optional<f64> number = param ? ReadValue(call, *param, value, status) : std::nullopt;
 				if (!number)
 					return status;
@@ -726,7 +744,7 @@ namespace daw {
 		Status GetAutomation(Call& call) {
 			Status status;
 			const OwnerID owner = FindOwner(call, status);
-			const std::optional<ParamRef> param = status ? FindParam(call, owner, call.in["parameter"].AsString(), status) : std::nullopt;
+			const std::optional<ParamRef> param = status ? FindParam(ListParams(call, owner), call.in["parameter"].AsString(), status) : std::nullopt;
 			if (!param)
 				return status;
 			call.out.BeginObject().Key("points").BeginArray();
@@ -741,7 +759,7 @@ namespace daw {
 		Status SetAutomation(Call& call) {
 			Status status;
 			const OwnerID owner = FindOwner(call, status);
-			const std::optional<ParamRef> param = status ? FindParam(call, owner, call.in["parameter"].AsString(), status) : std::nullopt;
+			const std::optional<ParamRef> param = status ? FindParam(ListParams(call, owner), call.in["parameter"].AsString(), status) : std::nullopt;
 			if (!param)
 				return status;
 			if (!edits::CanAutomate(call.Get(), *param))

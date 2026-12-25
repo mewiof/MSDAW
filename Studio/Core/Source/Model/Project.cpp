@@ -100,31 +100,33 @@ namespace daw {
 
 		DevicePlace DeviceByID(const Project& project, DeviceID id) {
 			DevicePlace place;
-			VisitAllTracks(project, [&](const Track& track) {
-				std::vector<const Device*> racks;
-				return VisitLists(track.devices, nullptr, racks, [&](const std::vector<Ref<Device>>& devices, const Chain* chain, const std::vector<const Device*>& around) {
-					for (usize i = 0; i < devices.size(); ++i) {
-						if (devices[i]->id == id) {
-							place = {devices[i].get(), &track, chain, around, i};
-							return true;
-						}
+			const Track* track = TrackOfOwner(project, id);
+			if (!track)
+				return place;
+			std::vector<const Device*> racks;
+			VisitLists(track->devices, nullptr, racks, [&](const std::vector<Ref<Device>>& devices, const Chain* chain, const std::vector<const Device*>& around) {
+				for (usize i = 0; i < devices.size(); ++i) {
+					if (devices[i]->id == id) {
+						place = {devices[i].get(), track, chain, around, i};
+						return true;
 					}
-					return false;
-				});
+				}
+				return false;
 			});
 			return place;
 		}
 
 		ChainPlace ChainByID(const Project& project, ChainID id) {
 			ChainPlace place;
-			VisitAllTracks(project, [&](const Track& track) {
-				std::vector<const Device*> racks;
-				return VisitLists(track.devices, nullptr, racks, [&](const std::vector<Ref<Device>>&, const Chain* chain, const std::vector<const Device*>& around) {
-					if (!chain || chain->id != id)
-						return false;
-					place = {chain, around.back(), &track};
-					return true;
-				});
+			const Track* track = TrackOfOwner(project, id);
+			if (!track)
+				return place;
+			std::vector<const Device*> racks;
+			VisitLists(track->devices, nullptr, racks, [&](const std::vector<Ref<Device>>&, const Chain* chain, const std::vector<const Device*>& around) {
+				if (!chain || chain->id != id)
+					return false;
+				place = {chain, around.back(), track};
+				return true;
 			});
 			return place;
 		}
@@ -142,28 +144,55 @@ namespace daw {
 			return nullptr;
 		}
 
-		const Track* TrackOfOwner(const Project& project, OwnerID owner) {
-			const Track* found = nullptr;
-			VisitAllTracks(project, [&](const Track& track) {
-				std::vector<const Device*> racks;
-				const bool here = track.id.value == owner.value || VisitLists(track.devices, nullptr, racks, [&](const std::vector<Ref<Device>>& devices, const Chain* chain, const std::vector<const Device*>&) {
-					return (chain && chain->id.value == owner.value) || std::any_of(devices.begin(), devices.end(), [&](const Ref<Device>& device) { return device->id.value == owner.value; });
-				});
-				if (here)
-					found = &track;
-				return here;
+		template <typename Visit>
+		static bool VisitOwners(const Track* track, const Rack& rack, Visit& visit);
+
+		template <typename Visit>
+		static bool VisitOwners(const OwnerPlace& around, const std::vector<Ref<Device>>& devices, Visit& visit) {
+			return std::any_of(devices.begin(), devices.end(), [&](const Ref<Device>& device) {
+				return visit(OwnerPlace{around.track, around.chain, device.get()}) || (device->GetRack() && VisitOwners(around.track, *device->GetRack(), visit));
 			});
+		}
+
+		template <typename Visit>
+		static bool VisitOwners(const Track* track, const Rack& rack, Visit& visit) {
+			return std::any_of(rack.chains.begin(), rack.chains.end(), [&](const Ref<Chain>& chain) {
+				const OwnerPlace place = {track, chain.get()};
+				return visit(place) || VisitOwners(place, chain->devices, visit);
+			});
+		}
+
+		bool HasOwner(const Track& track, OwnerID owner) {
+			const auto isIt = [&](const OwnerPlace& place) { return place.GetID() == owner; };
+			return isIt({&track}) || VisitOwners({&track}, track.devices, isIt);
+		}
+
+		bool HasOwner(const Rack& rack, OwnerID owner) {
+			const auto isIt = [&](const OwnerPlace& place) { return place.GetID() == owner; };
+			return VisitOwners(nullptr, rack, isIt);
+		}
+
+		OwnerPlace OwnerByID(const Project& project, OwnerID owner) {
+			if (const Track* track = TrackByID(project, {owner.value}))
+				return {track};
+			OwnerPlace found;
+			const auto isIt = [&](const OwnerPlace& place) {
+				found = place.GetID() == owner ? place : OwnerPlace();
+				return (bool)found;
+			};
+			VisitAllTracks(project, [&](const Track& track) { return VisitOwners({&track}, track.devices, isIt); });
 			return found;
 		}
 
+		const Track* TrackOfOwner(const Project& project, OwnerID owner) {
+			return OwnerByID(project, owner).track;
+		}
+
 		const std::vector<Ref<Curve>>* CurvesOfOwner(const Project& project, OwnerID owner) {
-			if (const Track* track = TrackByID(project, {owner.value}))
-				return &track->curves;
-			if (const DevicePlace place = DeviceByID(project, {owner.value}))
-				return &place.device->curves;
-			if (const ChainPlace place = ChainByID(project, {owner.value}))
-				return &place.chain->curves;
-			return nullptr;
+			const OwnerPlace place = OwnerByID(project, owner);
+			if (!place)
+				return nullptr;
+			return place.device ? &place.device->curves : place.chain ? &place.chain->curves : &place.track->curves;
 		}
 
 		static void WalkTracks(const std::vector<Ref<Track>>& tracks, u32 depth, const std::function<void(const Track&, u32)>& visit) {
@@ -207,5 +236,19 @@ namespace daw {
 		bool IsInside(const Track& root, TrackID id) {
 			return root.id == id || FindTrack(root.children, id) != nullptr;
 		}
+	}
+
+	OwnerIndex::OwnerIndex(Ref<Project> project) : mProject(std::move(project)) {
+		const auto add = [this](const OwnerPlace& place) {
+			mPlaces.push_back({place.GetID(), place});
+			return false;
+		};
+		find::VisitAllTracks(*mProject, [&](const Track& track) { return add({&track}) || find::VisitOwners({&track}, track.devices, add); });
+		std::ranges::sort(mPlaces, {}, &std::pair<OwnerID, OwnerPlace>::first);
+	}
+
+	OwnerPlace OwnerIndex::Find(OwnerID owner) const {
+		const auto found = std::ranges::lower_bound(mPlaces, owner, {}, &std::pair<OwnerID, OwnerPlace>::first);
+		return found != mPlaces.end() && found->first == owner ? found->second : OwnerPlace();
 	}
 }

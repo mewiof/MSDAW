@@ -13,6 +13,9 @@ namespace daw {
 		Controls(const Controls&) = delete;
 		Controls& operator=(const Controls&) = delete;
 
+		// pointers are valid until the next edit
+		OwnerPlace Find(OwnerID owner) const;
+
 		std::optional<ParamSpec> GetSpec(const ParamRef& param) const;
 		std::string GetName(const ParamRef& param) const;
 		std::string Describe(const ParamRef& param) const;
@@ -38,6 +41,14 @@ namespace daw {
 		const ParamRef& GetLastEdited() const { return mLast; }
 		void Update();
 	private:
+		struct PluginKnob {
+			PluginInstance* instance = nullptr;
+			u32 index = 0;
+
+			explicit operator bool() const { return instance != nullptr; }
+			const PluginParam& GetInfo() const { return instance->GetParams()[index]; }
+		};
+		PluginKnob FindKnob(const ParamRef& param) const;
 		bool Prepare(const ParamRef& param);
 		std::vector<Turn> Prepare(const std::vector<Turn>& turns);
 
@@ -45,6 +56,7 @@ namespace daw {
 		PluginHost& mHost;
 		AudioEngine& mEngine;
 		PluginEdits& mPlugins;
+		mutable OwnerIndex mOwners;
 		ParamRef mLast;
 		ParamRef mTouched;
 	};

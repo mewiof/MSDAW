@@ -1,6 +1,7 @@
 #include "SessionRig.h"
 
 #include "Devices/DeviceParams.h"
+#include "Edit/ParamRules.h"
 
 namespace daw::test {
 	namespace {
@@ -53,6 +54,61 @@ namespace daw::test {
 		for (const char* text : {"1,000", "1,000.5", "12,500 Hz"})
 			EXPECT_TRUE(std::isnan(parse(hertz, text))) << text;
 		EXPECT_EQ(parse(time, "0,125"), 0.125);
+	}
+
+	TEST(OwnerIndex, FindsAllOwners) {
+		Song song;
+		const TrackID track = song.AddTrack("A");
+		const DeviceID outer = song.AddDevice(track, "Rack");
+		const ChainID chain = song.GetDevice(outer).GetRack()->chains.front()->id;
+		const DeviceID inner = song.AddDevice(chain, "Rack");
+		const ChainID deep = song.GetDevice(inner).GetRack()->chains.front()->id;
+		const DeviceID limiter = song.AddDevice(deep, "Limiter");
+		const DeviceID last = song.AddDevice(song.project->master->id, "Limiter");
+		const OwnerIndex index(song.project);
+		for (const OwnerID owner : {OwnerID(track), OwnerID(song.project->master->id), OwnerID(outer), OwnerID(chain), OwnerID(inner), OwnerID(deep), OwnerID(limiter), OwnerID(last)}) {
+			const OwnerPlace place = index.Find(owner);
+			const OwnerPlace walked = find::OwnerByID(*song.project, owner);
+			ASSERT_TRUE(place) << owner.value;
+			EXPECT_EQ(place.GetID(), owner);
+			EXPECT_EQ(place.track, walked.track);
+			EXPECT_EQ(place.chain, walked.chain);
+			EXPECT_EQ(place.device, walked.device);
+			EXPECT_TRUE(find::HasOwner(*place.track, owner)) << owner.value;
+			EXPECT_EQ(find::HasOwner(*song.GetDevice(outer).GetRack(), owner), owner == OwnerID(chain) || owner == OwnerID(inner) || owner == OwnerID(deep) || owner == OwnerID(limiter)) << owner.value;
+		}
+		EXPECT_EQ(index.Find(limiter).track->id, track);
+		EXPECT_EQ(index.Find(limiter).chain->id, deep);
+		EXPECT_EQ(index.Find(inner).chain->id, chain);
+		EXPECT_EQ(index.Find(outer).chain, nullptr);
+		EXPECT_TRUE(index.Find(song.project->master->id).IsMaster());
+		EXPECT_FALSE(index.Find(last).IsMaster());
+		EXPECT_FALSE(index.Find(DeviceID::New()));
+		EXPECT_FALSE(OwnerIndex().Find(track));
+	}
+
+	TEST(ParamRules, MatchProjectLookups) {
+		SessionRig rig;
+		const TrackID track = rig.AddTrack("A");
+		const DeviceID rack = rig.AddDevice(track, "Rack");
+		const ChainID chain = find::DeviceByID(rig.Get(), rack).device->GetRack()->chains.front()->id;
+		const DeviceID eq = rig.AddDevice(chain, "EQEight");
+		const DeviceID modulator = rig.AddDevice(track, "Modulator");
+		const DeviceID gone = rig.AddPlugin(track, VST2("Missing"));
+		rig.Apply([&](Draft& draft) { edits::SetParam(draft, {gone, 7, {}}, 0.25); });
+		const Project& project = rig.Get();
+		for (const OwnerID owner : {OwnerID(track), OwnerID(project.master->id), OwnerID(rack), OwnerID(chain), OwnerID(eq), OwnerID(modulator), OwnerID(gone), OwnerID(DeviceID::New())}) {
+			const OwnerPlace place = find::OwnerByID(project, owner);
+			for (ParamKey key = 0; key < 200; ++key) {
+				const ParamRef param = {owner, key, {}};
+				EXPECT_EQ(edits::FindSpec(place, key), edits::FindSpec(project, param)) << owner.value << " " << key;
+				EXPECT_EQ(edits::GetParam(project, place, key), edits::GetParam(project, param)) << owner.value << " " << key;
+				EXPECT_EQ(edits::CanAutomate(place, key), edits::CanAutomate(project, param)) << owner.value << " " << key;
+				EXPECT_EQ(edits::CanMap(*find::DeviceByID(project, rack).device, place, key), edits::CanMap(project, rack, param)) << owner.value << " " << key;
+				EXPECT_EQ(edits::CanModulate(*find::DeviceByID(project, modulator).device, place, key), edits::CanModulate(project, modulator, param)) << owner.value << " " << key;
+			}
+		}
+		EXPECT_FALSE(edits::CanMap(project, {track.value}, {eq, 0, {}}));
 	}
 
 	TEST(ParamText, PluginsWithoutTextUsePercent) {

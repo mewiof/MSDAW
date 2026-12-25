@@ -57,6 +57,8 @@ Parameter = `{owner id, key}`. Owner is a track/chain/device. Key is a table ind
 
 Priority: modulator > macro > automation > knob.
 
+`OwnerIndex` = owner -> track/chain/device of 1 version. `Controls` builds it once per version (a lookup per parameter should not walk the project).
+
 ### 3.3 Time
 
 `TempoMap` turns the tempo + its curve into a piecewise map with an inverse. A tempo change during playback preserves the beat.

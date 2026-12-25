@@ -100,7 +100,10 @@ namespace daw {
 			void ReadControllers();
 			void ReadBuses();
 			void Stop();
+			void Flush();
 
+			void BeginBlock();
+			void Send(vst::ProcessData& data, vst::ProcessContext& time);
 			void AddParam(u32 index, u32 frame, f64 value);
 			void AddNote(const MIDIEvent& event, u32 frame);
 			void AddController(const MIDIEvent& event);
@@ -148,7 +151,7 @@ namespace daw {
 			Buses mOutputs;
 			bool mTakesNotes = false;
 			vst3::ParameterChanges mChanges;
-			vst3::ParameterChanges mAnswers;
+			vst3::ParameterChanges mMadeChanges;
 			vst3::EventList mEvents{MIDIList::kCapacity + HeldNotes::kCapacity};
 			vst3::EventList mMade{MIDIList::kCapacity};
 			std::array<std::atomic<u32>, kChannels * kControllers> mControlled;
@@ -289,7 +292,7 @@ namespace daw {
 		mWanted.Resize(GetParamCount());
 		mMoved.Resize(GetParamCount());
 		mChanges.Resize(GetParamCount());
-		mAnswers.Resize(GetParamCount());
+		mMadeChanges.Resize(GetParamCount());
 		for (std::atomic<u32>& index : mControlled)
 			index.store(GetParamCount(), std::memory_order_relaxed);
 		for (const auto& [key, value] : wanted)
@@ -341,7 +344,22 @@ namespace daw {
 		Show(index, value);
 	}
 
+	// a device that is off/muted isn't processed, its processor would save old values
+	void VST3Plugin::Flush() {
+		if (!mActive || !mWanted.HasNews())
+			return;
+		const Claim claim(*this);
+		while (mWanted.HasNews()) {
+			BeginBlock();
+			vst::ProcessData data;
+			vst::ProcessContext time = {};
+			time.sampleRate = mSampleRate;
+			Send(data, time);
+		}
+	}
+
 	PluginState VST3Plugin::SaveState() {
+		Flush();
 		PluginState state;
 		if (vst3::MemoryStream stream; mComponent->getState(&stream) == sdk::kResultOk)
 			state.data = stream.GetData();
@@ -351,6 +369,8 @@ namespace daw {
 	}
 
 	Status VST3Plugin::ApplyState(const PluginState& state) {
+		mWanted.Take([](u32, f64) {});
+		mMoved.Take([](u32, f64) {});
 		Status status;
 		if (!state.data.empty()) {
 			vst3::MemoryStream stream(state.data);
@@ -480,6 +500,29 @@ namespace daw {
 		mMoved.Take([&](u32 index, f64 value) { Show(index, value); });
 	}
 
+	void VST3Plugin::BeginBlock() {
+		mChanges.Clear();
+		mMadeChanges.Clear();
+		mEvents.Clear();
+		mMade.Clear();
+		mWanted.Take([&](u32 index, f64 value) { AddParam(index, 0, value); });
+	}
+
+	void VST3Plugin::Send(vst::ProcessData& data, vst::ProcessContext& time) {
+		data.processMode = mOffline ? vst::kOffline : vst::kRealtime;
+		data.symbolicSampleSize = vst::kSample32;
+		data.inputParameterChanges = &mChanges;
+		data.outputParameterChanges = &mMadeChanges;
+		data.inputEvents = &mEvents;
+		data.outputEvents = &mMade;
+		data.processContext = &time;
+		mProcessor->process(data);
+		for (u32 i = 0; i < mMadeChanges.GetCount(); ++i) {
+			if (vst3::ValueQueue& queue = mMadeChanges.Get(i); queue.GetCount() > 0)
+				mMoved.Set(FindParam(queue.GetID()), queue.GetLast());
+		}
+	}
+
 	void VST3Plugin::AddParam(u32 index, u32 frame, f64 value) {
 		if (index >= GetParamCount())
 			return;
@@ -540,11 +583,8 @@ namespace daw {
 		const PlayState& play = context.play;
 		mBeat = play.beat;
 		mBeatsPerFrame = play.playing ? play.GetBeatsPerFrame() : 0.0;
-		mChanges.Clear();
-		mAnswers.Clear();
-		mEvents.Clear();
-		mMade.Clear();
 
+		BeginBlock();
 		if (mRelease)
 			mHeld.Release([&](const MIDIEvent& end) { AddNote(end, 0); });
 		if (mCut) {
@@ -553,7 +593,6 @@ namespace daw {
 		}
 		mRelease = false;
 		mCut = false;
-		mWanted.Take([&](u32 index, f64 value) { AddParam(index, 0, value); });
 		for (const ParamEvent& event : context.params)
 			AddParam(FindParam(event.key), event.frame, event.value);
 		for (const MIDIEvent& event : context.notes) {
@@ -609,28 +648,17 @@ namespace daw {
 			buffers.silenceFlags = 0;
 
 		vst::ProcessData data;
-		data.processMode = mOffline ? vst::kOffline : vst::kRealtime;
-		data.symbolicSampleSize = vst::kSample32;
 		data.numSamples = (sdk::int32)context.frames;
 		data.numInputs = (sdk::int32)mInputs.buffers.size();
 		data.numOutputs = (sdk::int32)mOutputs.buffers.size();
 		data.inputs = mInputs.buffers.data();
 		data.outputs = mOutputs.buffers.data();
-		data.inputParameterChanges = &mChanges;
-		data.outputParameterChanges = &mAnswers;
-		data.inputEvents = &mEvents;
-		data.outputEvents = &mMade;
-		data.processContext = &time;
-		mProcessor->process(data);
+		Send(data, time);
 
 		if (mOutputs.main >= 0 && mOutputs.list[(usize)mOutputs.main].channels > 0) {
 			const Bus& bus = mOutputs.list[(usize)mOutputs.main];
 			std::copy_n(mOutputs.channels[bus.first], context.frames, context.left);
 			std::copy_n(mOutputs.channels[bus.first + (bus.channels > 1 ? 1 : 0)], context.frames, context.right);
-		}
-		for (u32 i = 0; i < mAnswers.GetCount(); ++i) {
-			if (vst3::ValueQueue& queue = mAnswers.Get(i); queue.GetCount() > 0)
-				mMoved.Set(FindParam(queue.GetID()), queue.GetLast());
 		}
 		ReceiveEvents(context);
 	}

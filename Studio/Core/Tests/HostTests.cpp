@@ -544,6 +544,19 @@ namespace daw::test {
 		EXPECT_FLOAT_EQ(out.left[32], 0.3f);
 	}
 
+	TEST(VST3HostTest, SavesValuesWithoutAudio) {
+		PluginState state;
+		{
+			HostRig rig("TestVST3.vst3");
+			rig.plugin->SetValue(1000, 0.25);
+			state = rig.plugin->SaveState();
+			EXPECT_EQ(rig.DescribeValues(), "1000=0.25 @0");
+			EXPECT_EQ(rig.log->frames, 0);
+		}
+		HostRig rig("TestVST3.vst3", {}, &state);
+		EXPECT_FLOAT_EQ(rig.Run(1).left[0], 0.125f);
+	}
+
 	TEST(VST3HostTest, OpensOneQueuePerParameter) {
 		vst3::ParameterChanges changes;
 		i32 first = -1;

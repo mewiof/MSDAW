@@ -185,18 +185,23 @@ namespace {
 				}
 				queues[param] = queue;
 			}
-			int32 event = 0;
-			float loudest = 0.0f;
-			for (int32 i = 0; i < data.numSamples; ++i) {
+			const auto apply = [&](int32 until) {
 				for (int32 param = 0; param < kParams; ++param) {
 					int32 offset = 0;
 					ParamValue value = 0.0;
-					while (queues[param] && queues[param]->getPoint(next[param], offset, value) == kResultOk && offset <= i) {
+					while (queues[param] && queues[param]->getPoint(next[param], offset, value) == kResultOk && offset <= until) {
 						sValues[param] = value;
-						sLog.AddValue(sLog.frames + i, kFirstParam + (uint32)param, value);
+						sLog.AddValue(sLog.frames + until, kFirstParam + (uint32)param, value);
 						++next[param];
 					}
 				}
+			};
+			if (data.numSamples == 0)
+				apply(0);
+			int32 event = 0;
+			float loudest = 0.0f;
+			for (int32 i = 0; i < data.numSamples; ++i) {
+				apply(i);
 				for (Event in = {}; data.inputEvents->getEvent(event, in) == kResultOk && in.sampleOffset <= i; ++event)
 					Receive(in, data);
 				for (int32 channel = 0; channel < 2; ++channel) {

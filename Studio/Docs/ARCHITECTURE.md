@@ -153,6 +153,7 @@ VST2 (separate ABI declaration) + VST3 behind `PluginInstance` (parameters, stat
 - Plugins can output notes for the next devices (`makesNotes`) + listen to another track. Mono plugins get both channels mixed
 - **Scan:** 1 `MSDAWConsole` process per file (a crash only marks that file). Results cached by path/size/time
 - **Edits in a plugin's window:** 1 undo step per gesture. Changes without an open window (or > 1 s after closing it) aren't edits of the user. Not undoable: hidden/not automatable parameters + preset selectors
+- **Locking out audio:** the main thread claims a plugin to restart it/load a state/flush values/replace its parameter list. A live block is silent meanwhile, an export waits. New names don't need it
 - **Deleted plugins** run for up to 2 min (undo finds them). Libs are never unloaded (some crash on unload)
 - `LoadGuard`: a plugin that crashed the app on load isn't loaded again until the user agrees
 

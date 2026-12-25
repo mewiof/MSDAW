@@ -22,6 +22,8 @@ namespace daw {
 			mAny.store(true, std::memory_order_release);
 		}
 
+		bool HasNews() const { return mAny.load(std::memory_order_relaxed); }
+
 		template <typename Visit>
 		void Take(Visit&& visit) {
 			if (!mAny.load(std::memory_order_relaxed) || !mAny.exchange(false, std::memory_order_acquire))

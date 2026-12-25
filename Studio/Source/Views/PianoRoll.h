@@ -127,6 +127,7 @@ namespace daw {
 		NoteID mGrabbed;
 		f64 mGrabbedStart = 0.0;
 		f64 mGrabbedEnd = 0.0;
+		f64 mHeldStart = 0.0;
 		u8 mGrabbedPitch = 0;
 		u8 mGrabbedVelocity = 100;
 		edits::NoteIDs mHeld;

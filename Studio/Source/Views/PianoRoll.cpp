@@ -550,6 +550,11 @@ namespace daw {
 		mGrabbedEnd = GetFocus()->zero + note->GetEnd();
 		mGrabbedPitch = note->pitch;
 		mGrabbedVelocity = note->velocity;
+		mHeldStart = note->start;
+		for (const Note& other : GetSequence()->notes) {
+			if (other.start < mHeldStart && mWorkspace.notes.Contains(other.id))
+				mHeldStart = other.start;
+		}
 	}
 
 	void PianoRoll::OnPress(Vec2 at) {
@@ -639,23 +644,14 @@ namespace daw {
 			const i32 semitones = ToPitch(at.y) - mFromPitch;
 			const bool copy = HasAnyFlag(GetMods(), KeyMod::Ctrl | KeyMod::Alt);
 			mDocument.Drag(this, copy ? "Copy Notes" : "Move Notes", [&](Draft& draft) {
-				if (copy) {
-					const Sequence& sequence = *find::SequenceByID(draft.Get(), layer.sequence);
-					const std::vector<Note> notes = edits::CopyNotes(sequence, mHeld);
-					f64 first = INFINITY;
-					for (const Note& note : sequence.notes) {
-						if (std::ranges::find(mHeld, note.id) != mHeld.end())
-							first = std::min(first, note.start);
-					}
-					picked = edits::PasteNotes(draft, layer.sequence, notes, first);
-				}
+				if (copy)
+					picked = edits::PasteNotes(draft, layer.sequence, edits::CopyNotes(*find::SequenceByID(draft.Get(), layer.sequence), mHeld), mHeldStart);
 				edits::MoveNotes(draft, layer.sequence, picked, way, semitones);
 			});
-			const auto grabbed = std::ranges::find(mHeld, mGrabbed);
-			NoteID leading = copy ? NoteID() : *grabbed;
+			NoteID leading = copy ? NoteID() : mGrabbed;
 			if (const Sequence* sequence = GetSequence(); copy && sequence) {
 				for (const Note& note : sequence->notes) {
-					if (std::ranges::find(picked, note.id) != picked.end() && note.pitch == std::clamp((i32)mGrabbedPitch + semitones, 0, kPitches - 1) && std::abs(layer.zero + note.start - mGrabbedStart - way) < 1e-6)
+					if (note.pitch == std::clamp((i32)mGrabbedPitch + semitones, 0, kPitches - 1) && std::abs(layer.zero + note.start - mGrabbedStart - way) < 1e-6 && std::ranges::find(picked, note.id) != picked.end())
 						leading = note.id;
 				}
 			}

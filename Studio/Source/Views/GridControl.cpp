@@ -18,7 +18,7 @@ namespace daw {
 			const auto [numerator, denominator] = grid::GetFraction(mSettings.get(), mSettings.getScale(), mDocument.Get().signature);
 			return (f64)(below ? denominator : numerator);
 		};
-		const auto set = [this, below](f64 value, const void*) {
+		const auto set = [this, below](f64 value, const Gesture&) {
 			GridSetting setting = mSettings.get();
 			(below ? setting.denominator : setting.numerator) = (u32)value;
 			mSettings.set(setting);

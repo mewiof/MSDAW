@@ -26,7 +26,7 @@ namespace daw {
 		std::vector<Link> GetLinks() const;
 		void Fill();
 		std::unique_ptr<ValueBox> AddRange(ElementHandle row, const ParamRef& target, bool maximum);
-		void SetRange(const ParamRef& target, bool maximum, f64 value, const void* owner);
+		void SetRange(const ParamRef& target, bool maximum, f64 value, const Gesture& gesture);
 
 		DeviceID mDevice;
 		ElementHandle mRoot;

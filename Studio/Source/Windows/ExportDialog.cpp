@@ -17,7 +17,7 @@ namespace daw {
 	std::unique_ptr<ChoiceBox> ExportDialog::AddChoice(ElementHandle body, std::string_view name, std::vector<std::string> choices, std::function<u32()> get, std::function<void(u32)> set, ElementHandle* rest) {
 		const ElementHandle row = mKit.Box(body, "form-row");
 		mKit.Label(row, name, "form-label");
-		std::unique_ptr<ChoiceBox> box = std::make_unique<ChoiceBox>(mStudio, row, std::make_unique<NumberSource>(MakeChoice(std::string(name), std::move(choices)), [get] { return (f64)get(); }, [set](f64 value, const void*) { set((u32)value); }), "value-box form-control");
+		std::unique_ptr<ChoiceBox> box = std::make_unique<ChoiceBox>(mStudio, row, std::make_unique<NumberSource>(MakeChoice(std::string(name), std::move(choices)), [get] { return (f64)get(); }, [set](f64 value, const Gesture&) { set((u32)value); }), "value-box form-control");
 		if (rest)
 			*rest = mKit.Label(row, "", "caption form-rest");
 		return box;

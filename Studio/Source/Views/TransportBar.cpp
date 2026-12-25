@@ -25,16 +25,16 @@ namespace daw {
 		AddRule(bar);
 
 		mKit.Label(bar, "BPM", "bar-caption");
-		mTempo = std::make_unique<ValueBox>(studio, bar, std::make_unique<NumberSource>(MakeCount("BPM", 1, 2, 1), [] { return 1.0; }, [](f64, const void*) {}), "value-box bar-tempo");
+		mTempo = std::make_unique<ValueBox>(studio, bar, std::make_unique<NumberSource>(MakeCount("BPM", 1, 2, 1), [] { return 1.0; }, [](f64, const Gesture&) {}), "value-box bar-tempo");
 		mTempo->wheels = true;
 		const ElementHandle tap = mKit.Button(bar, "Tap", [this] { mStudio.Run(Command::TapTempo); }, "button bar-button");
 		GetContext().SetTooltip(tap, "Click 4+ times in time to set the tempo");
-		mBeats = AddNumber(bar, MakeCount("Beats", 1, 32, 4), "Beats per bar", [this] { return (f64)mDocument.Get().signature.numerator; }, [this](f64 value, const void* owner) {
-			Change(owner, "Time Signature", [&](Draft& draft) { draft.EditProject().signature.numerator = (u32)value; });
+		mBeats = AddNumber(bar, MakeCount("Beats", 1, 32, 4), "Beats per bar", [this] { return (f64)mDocument.Get().signature.numerator; }, [this](f64 value, const Gesture& gesture) {
+			Change(gesture, "Time Signature", [&](Draft& draft) { draft.EditProject().signature.numerator = (u32)value; });
 		});
 		mKit.Label(bar, "/", "bar-slash");
-		mBeatUnit = AddNumber(bar, MakeCount("Beat", 1, 32, 4), "Note value of a beat", [this] { return (f64)mDocument.Get().signature.denominator; }, [this](f64 value, const void* owner) {
-			Change(owner, "Time Signature", [&](Draft& draft) { draft.EditProject().signature.denominator = ToDivision(value, 32); });
+		mBeatUnit = AddNumber(bar, MakeCount("Beat", 1, 32, 4), "Note value of a beat", [this] { return (f64)mDocument.Get().signature.denominator; }, [this](f64 value, const Gesture& gesture) {
+			Change(gesture, "Time Signature", [&](Draft& draft) { draft.EditProject().signature.denominator = ToDivision(value, 32); });
 		});
 		AddRule(bar);
 

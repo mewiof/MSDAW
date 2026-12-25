@@ -57,7 +57,7 @@ namespace daw {
 
 	class NumberSource : public ValueSource {
 	public:
-		using Setter = std::function<void(f64 value, const void* owner)>;
+		using Setter = std::function<void(f64 value, const Gesture& gesture)>;
 
 		NumberSource(ParamSpec spec, std::function<f64()> get, Setter set) : mGet(std::move(get)), mSet(std::move(set)) { mSpec = std::move(spec); }
 

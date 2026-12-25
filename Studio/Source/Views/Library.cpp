@@ -52,7 +52,7 @@ namespace daw {
 		level.minimum = -36.0;
 		level.maximum = 6.0;
 		level.unit = ParamUnit::Decibels;
-		mLevel = std::make_unique<ValueBox>(studio, mFilesSection.tools, std::make_unique<NumberSource>(level, [this] { return (f64)mPreferences.previewDb; }, [this](f64 value, const void*) { mPreferences.previewDb = (f32)value; }), "library-level");
+		mLevel = std::make_unique<ValueBox>(studio, mFilesSection.tools, std::make_unique<NumberSource>(level, [this] { return (f64)mPreferences.previewDb; }, [this](f64 value, const Gesture&) { mPreferences.previewDb = (f32)value; }), "library-level");
 		mPreview = IconButton(mKit, mFilesSection.tools, Icon::Speaker, "Preview files on click", [this] {
 			mPreferences.previewFiles = !mPreferences.previewFiles;
 			mSession.GetPreview().Stop();

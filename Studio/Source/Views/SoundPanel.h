@@ -23,7 +23,7 @@ namespace daw {
 		ElementHandle AddColumn(ElementHandle parent, const char* title);
 		const AudioClip* GetAudio() const;
 		std::vector<ClipID> GetTargets() const;
-		void Edit(const void* owner, const std::string& label, const std::function<void(AudioClip&)>& change);
+		void Edit(const Gesture& gesture, const std::string& label, const std::function<void(AudioClip&)>& change);
 
 		ClipID mClip;
 

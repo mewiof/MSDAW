@@ -51,14 +51,14 @@ namespace daw {
 		Fill();
 	}
 
-	void LinkList::SetRange(const ParamRef& target, bool maximum, f64 value, const void* owner) {
+	void LinkList::SetRange(const ParamRef& target, bool maximum, f64 value, const Gesture& gesture) {
 		const std::vector<Link> links = GetLinks();
 		const auto link = std::ranges::find(links, target, &Link::target);
 		if (link == links.end())
 			return;
 		const f64 low = maximum ? link->minimum : value;
 		const f64 high = maximum ? value : link->maximum;
-		Change(owner, "Range", [&](Draft& draft) {
+		Change(gesture, "Range", [&](Draft& draft) {
 			if (Device* device = draft.EditDevice(mDevice); device && device->GetModulator()) {
 				for (ModulatorTarget& entry : device->GetModulator()->targets) {
 					if (entry.param == target) {
@@ -90,7 +90,7 @@ namespace daw {
 			const auto link = std::ranges::find(links, target, &Link::target);
 			return link == links.end() ? 0.0 : maximum ? link->maximum : link->minimum;
 		};
-		const auto set = [this, target, maximum](f64 value, const void* owner) { SetRange(target, maximum, value, owner); };
+		const auto set = [this, target, maximum](f64 value, const Gesture& gesture) { SetRange(target, maximum, value, gesture); };
 		return std::make_unique<ValueBox>(mStudio, row, std::make_unique<Range>(mStudio, target, std::move(spec), get, set), "value-box links-range");
 	}
 

@@ -98,12 +98,12 @@ namespace daw {
 	}
 
 	bool NumberSource::Drag(const void* owner, f64 value) {
-		mSet(params::Clamp(mSpec, value), owner);
+		mSet(params::Clamp(mSpec, value), {owner});
 		return true;
 	}
 
-	bool NumberSource::Set(f64 value, bool) {
-		mSet(params::Clamp(mSpec, value), nullptr);
+	bool NumberSource::Set(f64 value, bool wheel) {
+		mSet(params::Clamp(mSpec, value), {nullptr, wheel ? std::format("{}", (const void*)this) : std::string()});
 		return true;
 	}
 }

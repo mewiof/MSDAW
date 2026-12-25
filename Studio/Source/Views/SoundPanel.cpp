@@ -33,8 +33,8 @@ namespace daw {
 		return clips;
 	}
 
-	void SoundPanel::Edit(const void* owner, const std::string& label, const std::function<void(AudioClip&)>& change) {
-		Change(owner, label, [&](Draft& draft) { edits::EditAudioClips(draft, GetTargets(), [&](AudioClip& audio, const Clip&) { change(audio); }); });
+	void SoundPanel::Edit(const Gesture& gesture, const std::string& label, const std::function<void(AudioClip&)>& change) {
+		Change(gesture, label, [&](Draft& draft) { edits::EditAudioClips(draft, GetTargets(), [&](AudioClip& audio, const Clip&) { change(audio); }); });
 	}
 
 	std::unique_ptr<NumberSource> SoundPanel::MakeSource(ParamSpec spec, Getter get, Setter set, std::function<std::string(f64)> format) {
@@ -42,7 +42,7 @@ namespace daw {
 		std::unique_ptr<NumberSource> source = std::make_unique<NumberSource>(std::move(spec), [this, get] {
 			const AudioClip* audio = GetAudio();
 			return audio ? get(*audio) : 0.0;
-		}, [this, label, set](f64 value, const void* owner) { Edit(owner, label, [&](AudioClip& audio) { set(audio, value); }); });
+		}, [this, label, set](f64 value, const Gesture& gesture) { Edit(gesture, label, [&](AudioClip& audio) { set(audio, value); }); });
 		source->format = std::move(format);
 		return source;
 	}
@@ -81,7 +81,7 @@ namespace daw {
 		mTempo->SetCaption("BPM");
 		GetContext().SetTooltip(mTempo->GetElement(), "Original tempo of the file");
 		const auto factor = [&](const char* label, f64 times, const char* tooltip) {
-			const ElementHandle button = mKit.Button(tempo, label, [this, times] { Edit(nullptr, times > 1.0 ? "Double Tempo" : "Halve Tempo", [&](AudioClip& audio) { audio.warp.bpm *= times; }); }, "button clip-factor");
+			const ElementHandle button = mKit.Button(tempo, label, [this, times] { Edit({}, times > 1.0 ? "Double Tempo" : "Halve Tempo", [&](AudioClip& audio) { audio.warp.bpm *= times; }); }, "button clip-factor");
 			GetContext().SetTooltip(button, tooltip);
 		};
 		factor("/2", 0.5, "Halve the tempo");
@@ -101,7 +101,7 @@ namespace daw {
 		cents.bipolar = true;
 		mDetune = AddBox(pitch, "Detune", "In cents", MakeSource(cents, [](const AudioClip& audio) { return audio.cents; }, [](AudioClip& audio, f64 value) { audio.cents = value; }, [](f64 value) { return std::format("{:+.0f} ct", value); }));
 		mResetPitch = mKit.Button(pitch, "Reset Pitch", [this] {
-			Edit(nullptr, "Reset Pitch", [](AudioClip& audio) {
+			Edit({}, "Reset Pitch", [](AudioClip& audio) {
 				audio.semitones = 0.0;
 				audio.cents = 0.0;
 			});

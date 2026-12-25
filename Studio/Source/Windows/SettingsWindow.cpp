@@ -67,7 +67,7 @@ namespace daw {
 	}
 
 	std::unique_ptr<ChoiceBox> SettingsWindow::AddChoice(ElementHandle parent, std::vector<std::string> choices, std::function<u32()> get, std::function<void(u32)> set) {
-		return std::make_unique<ChoiceBox>(mStudio, parent, std::make_unique<NumberSource>(MakeChoice("", std::move(choices)), [get] { return (f64)get(); }, [set](f64 value, const void*) { set((u32)value); }), "value-box form-control");
+		return std::make_unique<ChoiceBox>(mStudio, parent, std::make_unique<NumberSource>(MakeChoice("", std::move(choices)), [get] { return (f64)get(); }, [set](f64 value, const Gesture&) { set((u32)value); }), "value-box form-control");
 	}
 
 	void SettingsWindow::MakeSound(ElementHandle page) {

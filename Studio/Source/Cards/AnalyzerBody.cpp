@@ -46,7 +46,7 @@ namespace daw {
 			}
 			return (f64)nearest;
 		};
-		const auto set = [this, setting, values](f64 index, const void*) { SetSetting(setting, values[(usize)std::lround(index)]); };
+		const auto set = [this, setting, values](f64 index, const Gesture&) { SetSetting(setting, values[(usize)std::lround(index)]); };
 		std::unique_ptr<ChoiceBox> made = std::make_unique<ChoiceBox>(mStudio, parent, std::make_unique<NumberSource>(std::move(spec), get, set), "value-box analyzer-choice");
 		GetContext().SetTooltip(made->GetElement(), tooltip);
 		return made;
@@ -72,7 +72,7 @@ namespace daw {
 		window.initial = 20.0;
 		window.unit = ParamUnit::Milliseconds;
 		window.logarithmic = true;
-		mWindow = std::make_unique<ValueBox>(studio, below, std::make_unique<NumberSource>(window, [this] { return GetSetting("window", 20.0); }, [this](f64 value, const void*) { SetSetting("window", value); }), "value-box analyzer-choice");
+		mWindow = std::make_unique<ValueBox>(studio, below, std::make_unique<NumberSource>(window, [this] { return GetSetting("window", 20.0); }, [this](f64 value, const Gesture&) { SetSetting("window", value); }), "value-box analyzer-choice");
 		GetContext().SetTooltip(mWindow->GetElement(), "Shown time");
 		mNote = mKit.Label(below, "", "caption");
 		mKit.Box(below, "fill");

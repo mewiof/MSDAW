@@ -292,10 +292,26 @@ namespace daw::test {
 		rig.Tick(60);
 		EXPECT_EQ(rig.GetStored(device).panel, (std::vector<ParamKey>{1002, 1000}));
 		EXPECT_TRUE(rig.GetStored(other).panel.empty());
-		EXPECT_EQ(rig.session.GetPluginEdits().GetLastTouched(), rig.GetParam(other, 1));
+		EXPECT_EQ(rig.session.GetControls().GetLastEdited(), rig.GetParam(other, 1));
 		rig.GetDocument().Undo();
 		rig.GetDocument().Undo();
 		EXPECT_EQ(rig.GetStored(device).panel, (std::vector<ParamKey>{1002}));
+	}
+
+	HIDDEN_TEST(PluginEdits, KnobMovedAgainIsLastEdited) {
+		SessionRig rig;
+		const TrackID track = rig.AddTrack();
+		const DeviceID device = rig.AddPlugin(track, VST2("TestVST2"));
+		rig.Settle();
+		const ParamRef volume = {track, (ParamKey)MixerParam::Volume, {}};
+		for (const f64 value : {0.6, 0.7}) {
+			rig.Do(device, TestPluginAct::Edit, 1, value);
+			rig.Tick(4);
+			EXPECT_EQ(rig.session.GetControls().GetLastEdited(), rig.GetParam(device, 1));
+			rig.session.GetControls().Set(volume, -6.0);
+			rig.Tick(4);
+			EXPECT_EQ(rig.session.GetControls().GetLastEdited(), volume);
+		}
 	}
 
 	HIDDEN_TEST(PluginEdits, IgnoresUnusableParameters) {

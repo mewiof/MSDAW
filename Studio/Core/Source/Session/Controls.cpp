@@ -136,6 +136,7 @@ namespace daw {
 			break;
 		}
 		mLast = param;
+		++mEdits;
 		return true;
 	}
 
@@ -209,10 +210,9 @@ namespace daw {
 	}
 
 	void Controls::Update() {
-		if (mPlugins.GetLastTouched() == mTouched)
-			return;
-		mTouched = mPlugins.GetLastTouched();
-		if (mTouched.owner)
-			mLast = mTouched;
+		if (const std::optional<ParamRef> touched = mPlugins.TakeTouched()) {
+			mLast = *touched;
+			++mEdits;
+		}
 	}
 }

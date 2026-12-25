@@ -25,7 +25,7 @@ namespace daw {
 		mMoving.clear();
 		mHeld.clear();
 		mLearning = {};
-		mTouched = {};
+		mTouched.reset();
 	}
 
 	void PluginEdits::Update(f64 seconds) {

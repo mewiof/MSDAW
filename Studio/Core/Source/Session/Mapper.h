@@ -35,6 +35,6 @@ namespace daw {
 		DeviceID mDevice;
 		ParamRef mOffered;
 		u32 mArmed = kMacroCount;
-		ParamRef mSeen;
+		u32 mSeen = 0;
 	};
 }

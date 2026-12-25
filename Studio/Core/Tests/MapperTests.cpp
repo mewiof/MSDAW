@@ -104,6 +104,41 @@ namespace daw::test {
 		EXPECT_EQ(rig.session.GetControls().GetValue(bits), 8.0);
 	}
 
+	TEST_F(MapperTest, ClickDoesntOfferOlderEdit) {
+		mapper.Start(rack);
+		rig.session.GetControls().Set(drive, 3.0);
+		rig.Tick();
+		mapper.Offer(bits);
+		rig.Tick();
+		EXPECT_EQ(mapper.GetOffered(), bits);
+	}
+
+	TEST_F(MapperTest, SameKnobIsOfferedAgain) {
+		mapper.Start(rack);
+		for (const f64 value : {3.0, 6.0}) {
+			rig.session.GetControls().Set(drive, value);
+			rig.Tick();
+			EXPECT_EQ(mapper.GetOffered(), drive);
+			mapper.PressMacro(value > 4.0 ? 1 : 0);
+		}
+		EXPECT_EQ(GetMappings(), "1:Drive ");
+	}
+
+	HIDDEN_TEST(PluginMapperTest, SamePluginKnobIsOfferedAgain) {
+		SessionRig rig;
+		const DeviceID rack = rig.AddDevice(rig.AddTrack(), "Rack");
+		const DeviceID plugin = rig.AddPlugin(find::DeviceByID(rig.Get(), rack).device->GetRack()->chains.front()->id, VST2("TestVST2"));
+		rig.Settle();
+		Mapper& mapper = rig.session.GetMapper();
+		mapper.Start(rack);
+		for (const f64 value : {0.1, 0.9}) {
+			rig.Do(plugin, TestPluginAct::Edit, 1, value);
+			rig.Tick(60);
+			EXPECT_EQ(mapper.GetOffered(), rig.GetParam(plugin, 1)) << value;
+			mapper.PressMacro(0);
+		}
+	}
+
 	TEST_F(MapperTest, EndsWithDevice) {
 		mapper.Start(rack);
 		rig.Apply([&](Draft& draft) { edits::RemoveDevices(draft, {rack}); });

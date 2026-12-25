@@ -39,6 +39,7 @@ namespace daw {
 		bool Set(const std::string& label, const std::vector<Turn>& turns, bool wheel = false);
 
 		const ParamRef& GetLastEdited() const { return mLast; }
+		u32 GetEditCount() const { return mEdits; }
 		void Update();
 	private:
 		struct PluginKnob {
@@ -59,6 +60,6 @@ namespace daw {
 		PluginEdits& mPlugins;
 		mutable OwnerIndex mOwners;
 		ParamRef mLast;
-		ParamRef mTouched;
+		u32 mEdits = 0;
 	};
 }

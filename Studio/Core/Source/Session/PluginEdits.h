@@ -7,8 +7,11 @@
 
 #include <functional>
 #include <map>
+#include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace daw {
@@ -28,7 +31,7 @@ namespace daw {
 
 		void SetLearning(DeviceID device) { mLearning = device; }
 		DeviceID GetLearning() const { return mLearning; }
-		const ParamRef& GetLastTouched() const { return mTouched; }
+		std::optional<ParamRef> TakeTouched() { return std::exchange(mTouched, std::nullopt); }
 	private:
 		struct Known {
 			struct Value {
@@ -75,7 +78,7 @@ namespace daw {
 		f64 mMoved = 0.0;
 
 		DeviceID mLearning;
-		ParamRef mTouched;
+		std::optional<ParamRef> mTouched;
 		f64 mSeconds = 0.0;
 		usize mTurn = 0;
 	};

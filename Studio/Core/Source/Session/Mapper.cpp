@@ -7,7 +7,7 @@ namespace daw {
 	void Mapper::Start(DeviceID device) {
 		Stop();
 		mDevice = device;
-		mSeen = mControls.GetLastEdited();
+		mSeen = mControls.GetEditCount();
 	}
 
 	void Mapper::Stop() {
@@ -20,7 +20,6 @@ namespace daw {
 		const Device* device = mControls.Find(mDevice).device;
 		if (!device)
 			return false;
-		mSeen = param;
 		const OwnerPlace target = mControls.Find(param.owner);
 		if (device->GetModulator()) {
 			const std::optional<ParamSpec> spec = mControls.GetSpec(param);
@@ -85,10 +84,9 @@ namespace daw {
 			Stop();
 			return;
 		}
-		if (mControls.GetLastEdited() == mSeen || mDocument.GetDragOwner())
+		if (mControls.GetEditCount() == mSeen || mDocument.GetDragOwner())
 			return;
-		mSeen = mControls.GetLastEdited();
-		if (mSeen.owner)
-			Offer(ParamRef(mSeen));
+		mSeen = mControls.GetEditCount();
+		Offer(ParamRef(mControls.GetLastEdited()));
 	}
 }

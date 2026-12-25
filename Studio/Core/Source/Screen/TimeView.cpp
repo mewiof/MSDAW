@@ -4,6 +4,10 @@
 #include <cmath>
 
 namespace daw {
+	static constexpr f64 kLabelWidth = 46.0;
+	static constexpr f64 kFinestLabel = 0.25;
+	static constexpr f64 kTicksPerLabel = 4.0;
+
 	void TimeView::Zoom(f64 x, f64 factor, f64 minimum, f64 maximum) {
 		const f64 held = ToBeat(x);
 		pixelsPerBeat = std::clamp(pixelsPerBeat * factor, minimum, maximum);
@@ -56,10 +60,13 @@ namespace daw {
 		std::vector<GridTick> ticks;
 		const f64 end = view.ToBeat(width);
 		const auto add = [&](f64 cell, bool bars) {
-			for (f64 index = std::max(std::floor(view.beat / cell), 0.0); index * cell <= end; index += 1.0) {
-				const grid::Mark mark = grid::GetMark(index * cell, signature);
+			const f64 first = std::max(std::floor(view.beat / cell), 0.0);
+			const u32 most = (u32)std::max(width / kClosest, 0.0) + 2;
+			for (u32 i = 0; i < most && (first + i) * cell <= end; ++i) {
+				const f64 beat = (first + i) * cell;
+				const grid::Mark mark = grid::GetMark(beat, signature);
 				if ((mark == grid::Mark::Bar) == bars)
-					ticks.push_back({index * cell, mark});
+					ticks.push_back({beat, mark});
 			}
 		};
 		const f64 bar = signature.GetBeatsPerBar();
@@ -71,9 +78,11 @@ namespace daw {
 	}
 
 	f64 screen::GetLabelStep(f64 pixelsPerBeat, const TimeSignature& signature) {
-		constexpr f64 kLabelWidth = 46.0;
-		constexpr f64 kFinest = 0.25;
-		return std::max(grid::AdaptiveStep(pixelsPerBeat, signature, kLabelWidth), kFinest);
+		return std::max(grid::AdaptiveStep(pixelsPerBeat, signature, kLabelWidth), kFinestLabel);
+	}
+
+	f64 screen::GetTickStep(f64 pixelsPerBeat, const TimeSignature& signature) {
+		return std::max(grid::AdaptiveStep(pixelsPerBeat, signature, kLabelWidth / kTicksPerLabel), kFinestLabel / kTicksPerLabel);
 	}
 
 	std::string screen::FormatLabel(f64 beat, const TimeSignature& signature) {

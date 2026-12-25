@@ -350,6 +350,11 @@ namespace daw::test {
 		EXPECT_EQ(DescribeTicks({0.0, 10.0}, 60.0, 4.0, {3, 4}), "4 [0] [3] [6] ");
 	}
 
+	TEST(TimeViewTest, FarViewHasFewTicks) {
+		for (const f64 beat : {1e15, 1e16, 1e18, 1e300})
+			EXPECT_LT(screen::GetTicks({beat, 60.0}, 1000.0, 0.25, {4, 4}).size(), 500u) << beat;
+	}
+
 	TEST(TimeViewTest, LabelPrecisionFollowsZoom) {
 		const TimeSignature waltz = {3, 4};
 		EXPECT_EQ(screen::FormatLabel(6.0, waltz), "3");
@@ -358,6 +363,21 @@ namespace daw::test {
 		EXPECT_EQ(screen::GetLabelStep(50.0, waltz), 1.0);
 		EXPECT_EQ(screen::GetLabelStep(20.0, waltz), 3.0);
 		EXPECT_EQ(screen::GetLabelStep(5000.0, waltz), 0.25);
+	}
+
+	TEST(TimeViewTest, RulerTicksDivideLabelsAndBars) {
+		const auto isWhole = [](f64 value) { return std::abs(value - std::round(value)) < 1e-9; };
+		for (const TimeSignature signature : {TimeSignature{4, 4}, TimeSignature{3, 4}, TimeSignature{5, 4}, TimeSignature{6, 8}, TimeSignature{7, 8}, TimeSignature{5, 16}}) {
+			for (f64 zoom = 0.5; zoom < 6000.0; zoom *= 1.3) {
+				const f64 tick = screen::GetTickStep(zoom, signature);
+				const f64 label = screen::GetLabelStep(zoom, signature);
+				EXPECT_LE(tick, label) << zoom;
+				EXPECT_TRUE(isWhole(label / tick)) << signature.numerator << "/" << signature.denominator << " " << zoom;
+				EXPECT_TRUE(isWhole(signature.GetBeatsPerBar() / tick) || isWhole(tick / signature.GetBeatsPerBar())) << signature.numerator << "/" << signature.denominator << " " << zoom;
+			}
+		}
+		EXPECT_EQ(screen::GetTickStep(30.0, {4, 4}), 0.5);
+		EXPECT_EQ(screen::GetTickStep(30.0, {3, 4}), 0.5);
 	}
 
 	TEST(TimeViewTest, ScrollBarThumbRoundTrips) {

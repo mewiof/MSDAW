@@ -74,7 +74,7 @@ namespace daw {
 		const f64 step = screen::GetLabelStep(GetTime().pixelsPerBeat, signature);
 		const f32 bottom = area.y + area.h;
 		const f32 middle = area.y + area.h * 0.5f;
-		for (const GridTick& tick : screen::GetTicks(GetTime(), GetTimeWidth(), step * 0.25, signature)) {
+		for (const GridTick& tick : screen::GetTicks(GetTime(), GetTimeWidth(), screen::GetTickStep(GetTime().pixelsPerBeat, signature), signature)) {
 			const f64 labels = tick.beat / step;
 			const f32 x = ToX(tick.beat);
 			if (std::abs(labels - std::round(labels)) > 1e-6) {

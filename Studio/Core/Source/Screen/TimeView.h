@@ -46,6 +46,7 @@ namespace daw {
 
 		std::vector<GridTick> GetTicks(const TimeView& view, f64 width, f64 step, const TimeSignature& signature);
 		f64 GetLabelStep(f64 pixelsPerBeat, const TimeSignature& signature);
+		f64 GetTickStep(f64 pixelsPerBeat, const TimeSignature& signature);
 		std::string FormatLabel(f64 beat, const TimeSignature& signature);
 	}
 }

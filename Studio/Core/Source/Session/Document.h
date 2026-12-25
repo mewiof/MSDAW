@@ -52,10 +52,6 @@ namespace daw {
 			mHistory.Amend(Run(mHistory.GetCurrent(), edit));
 		}
 		template <typename Edit>
-		void AmendBase(Edit&& edit) {
-			mHistory.AmendBase(Run(mHistory.GetGestureBase(), edit));
-		}
-		template <typename Edit>
 		void Rewrite(Edit&& edit) {
 			mHistory.Rewrite([&](const Ref<Project>& project) { return Run(project, edit); });
 		}

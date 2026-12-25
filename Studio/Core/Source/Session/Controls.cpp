@@ -171,14 +171,20 @@ namespace daw {
 		return free;
 	}
 
+	void Controls::Remember(const std::vector<Turn>& turns) {
+		std::vector<ParamRef> params;
+		for (const Turn& turn : turns)
+			params.push_back(turn.param);
+		mPlugins.Remember(params);
+	}
+
 	bool Controls::Drag(const void* owner, const std::string& label, const std::vector<Turn>& turns) {
 		const std::vector<Turn> free = Prepare(turns);
 		if (free.empty())
 			return false;
 		if (mDocument.GetDragOwner() != owner) {
 			mDocument.EndDrag();
-			for (const Turn& turn : free)
-				mPlugins.Remember(turn.param);
+			Remember(free);
 		}
 		mDocument.Drag(owner, label, [&](Draft& draft) {
 			for (const Turn& turn : free)
@@ -192,11 +198,10 @@ namespace daw {
 		if (free.empty())
 			return false;
 		mDocument.EndDrag();
+		Remember(free);
 		std::string key;
-		for (const Turn& turn : free) {
-			mPlugins.Remember(turn.param);
+		for (const Turn& turn : free)
 			key += std::format("{}/{} ", turn.param.owner.value, turn.param.key);
-		}
 		mDocument.Apply(label, [&](Draft& draft) {
 			for (const Turn& turn : free)
 				edits::SetParam(draft, turn.param, turn.value);

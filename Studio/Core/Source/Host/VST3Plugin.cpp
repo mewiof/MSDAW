@@ -335,6 +335,7 @@ namespace daw {
 	void VST3Plugin::Show(u32 index, f64 value) {
 		if (mController)
 			mController->setParamNormalized(GetParams()[index].key, value);
+		ReadAnswer(index, value);
 	}
 
 	void VST3Plugin::SetValue(ParamKey key, f64 value) {

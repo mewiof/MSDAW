@@ -49,6 +49,10 @@ namespace {
 		Level
 	};
 	constexpr double kDefaults[kParams] = {1.0, 0.5, 0.0, 0.0, 0.0};
+	double sSteps[kParams] = {};
+
+	double Round(int32 param, double value) { return sSteps[param] > 0.0 ? std::round(value * sSteps[param]) / sSteps[param] : value; }
+
 	void AskForRestart();
 
 	void CheckMainThread() {
@@ -193,7 +197,7 @@ namespace {
 					int32 offset = 0;
 					ParamValue value = 0.0;
 					while (queues[param] && queues[param]->getPoint(next[param], offset, value) == kResultOk && offset <= until) {
-						sValues[param] = value;
+						sValues[param] = Round(param, value);
 						sLog.AddValue(sLog.frames + until, kFirstParam + (uint32)param, value);
 						++next[param];
 					}
@@ -423,7 +427,7 @@ namespace {
 			CheckMainThread();
 			if (id - kFirstParam >= kParams)
 				return kInvalidArgument;
-			mValues[id - kFirstParam] = value;
+			mValues[id - kFirstParam] = Round((int32)(id - kFirstParam), value);
 			return kResultOk;
 		}
 		tresult PLUGIN_API setComponentHandler(IComponentHandler* handler) override {
@@ -503,6 +507,9 @@ namespace {
 				break;
 			case TestPluginAct::Thump:
 				break;
+			case TestPluginAct::Round:
+				sSteps[index] = value;
+				break;
 			case TestPluginAct::Nag:
 				Component::sNags = true;
 				break;
@@ -571,6 +578,7 @@ namespace {
 				sMainThread = std::this_thread::get_id();
 				sLog.mistakes = !sEntered;
 				std::copy_n(kDefaults, (int)kParams, Component::sValues);
+				std::fill_n(sSteps, (int)kParams, 0.0);
 				Component::sLatency = 0;
 				Component::sNags = false;
 				Component::sOnlySide = false;

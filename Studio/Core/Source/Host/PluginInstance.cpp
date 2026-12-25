@@ -6,6 +6,7 @@
 #include <immintrin.h>
 
 #include <algorithm>
+#include <cmath>
 #include <thread>
 
 namespace daw {
@@ -83,6 +84,17 @@ namespace daw {
 		return found != indexes.end() && found->first == key ? found->second : (u32)indexes.size();
 	}
 
+	void PluginInstance::ReadAnswer(u32 index, f64 told) {
+		mTold[index].value.store(told, std::memory_order_relaxed);
+		mTold[index].answer.store(GetValue(index), std::memory_order_relaxed);
+	}
+
+	bool PluginInstance::IsAt(u32 index, f64 value) const {
+		const auto isSame = [](f64 a, f64 b) { return std::abs(a - b) < 1e-6; };
+		const f64 now = GetValue(index);
+		return isSame(now, value) || (isSame(value, mTold[index].value.load(std::memory_order_relaxed)) && isSame(now, GetAnswer(index)));
+	}
+
 	u32 PluginInstance::FindParam(ParamKey key) const {
 		return mOwnTable->Find(key);
 	}
@@ -98,6 +110,7 @@ namespace daw {
 			const Claim claim(*this);
 			mOwnTable.swap(table);
 			mTable.store(mOwnTable.get(), std::memory_order_seq_cst);
+			mTold = std::vector<Told>(mParams.size());
 			++mRevision;
 			mForgot.store(true, std::memory_order_release);
 			OnNewKeys(params);

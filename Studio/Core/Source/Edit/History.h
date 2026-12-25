@@ -39,7 +39,6 @@ namespace daw {
 		void Clear();
 
 		void Amend(Ref<Project> project);
-		void AmendBase(Ref<Project> project);
 		void Rewrite(const std::function<Ref<Project>(const Ref<Project>& project)>& edit);
 
 		bool IsModified() const { return mTouched || GetCurrent() != mSaved; }

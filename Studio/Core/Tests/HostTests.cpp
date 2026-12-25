@@ -509,6 +509,17 @@ namespace daw::test {
 		EXPECT_EQ(rig.plugin->GetRef().name, "Test Second");
 	}
 
+	TEST(VST2HostTest, DescribesRoundedValues) {
+		HostRig rig(VST2("TestVST2"));
+		rig.Do(TestPluginAct::Round, 1, 4.0);
+		rig.plugin->SetValue(1, 0.3);
+		EXPECT_EQ(rig.plugin->Format(1, 0.3), "25.0");
+		EXPECT_EQ(rig.plugin->Format(1, 0.25), "25.0");
+		EXPECT_EQ(rig.plugin->Format(1, 0.4), std::nullopt);
+		rig.Do(TestPluginAct::Drift, 1, 0.75);
+		EXPECT_EQ(rig.plugin->Format(1, 0.3), std::nullopt);
+	}
+
 	TEST(VST2HostTest, ReadsRenamedParameters) {
 		HostRig rig(VST2("TestVST2"));
 		rig.Do(TestPluginAct::Rename);

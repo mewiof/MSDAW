@@ -63,7 +63,7 @@ namespace daw {
 			static std::intptr_t CanHostDo(std::string_view capability);
 
 			std::intptr_t Call(vst2::EffectOpcode opcode, i32 index = 0, std::intptr_t value = 0, void* ptr = nullptr, f32 opt = 0.0f) const { return mEffect->dispatcher(mEffect, opcode, index, value, ptr, opt); }
-			void Set(u32 index, f32 value) const;
+			void Set(u32 index, f32 value);
 			std::string CallText(vst2::EffectOpcode opcode, i32 index = 0) const;
 			PluginParam ReadParam(u32 index) const;
 			void ReadParams();
@@ -262,12 +262,13 @@ namespace daw {
 	}
 
 	std::optional<std::string> VST2Plugin::Format(u32 index, f64 value) const {
-		return std::abs(GetValue(index) - value) < 1e-6 ? std::optional(GetText(index)) : std::nullopt;
+		return IsAt(index, value) ? std::optional(GetText(index)) : std::nullopt;
 	}
 
-	void VST2Plugin::Set(u32 index, f32 value) const {
+	void VST2Plugin::Set(u32 index, f32 value) {
 		const SettingScope scope(this);
 		mEffect->setParameter(mEffect, (i32)index, value);
+		ReadAnswer(index, value);
 	}
 
 	std::string VST2Plugin::Probe(u32 index, f64 value) {

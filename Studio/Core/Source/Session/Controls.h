@@ -53,6 +53,7 @@ namespace daw {
 		bool IsTempoAutomated(const ParamRef& param) const;
 		bool Prepare(const ParamRef& param);
 		std::vector<Turn> Prepare(const std::vector<Turn>& turns);
+		void Remember(const std::vector<Turn>& turns);
 
 		Document& mDocument;
 		PluginHost& mHost;

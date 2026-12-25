@@ -62,10 +62,6 @@ namespace daw {
 		Replace(mGesture ? mGesture : mSteps[mIndex].project, std::move(project));
 	}
 
-	void History::AmendBase(Ref<Project> project) {
-		Replace(mSteps[mIndex].project, std::move(project));
-	}
-
 	void History::Rewrite(const std::function<Ref<Project>(const Ref<Project>& project)>& edit) {
 		for (Step& step : mSteps)
 			Replace(step.project, edit(step.project));

@@ -84,6 +84,48 @@ namespace daw::test {
 		EXPECT_NEAR(rig.GetValue(device, 1), 0.5, kClose);
 	}
 
+	HIDDEN_TEST(PluginEdits, PresetOfEditsIsOneStep) {
+		for (const std::string& file : kFiles) {
+			for (const bool marked : {true, false}) {
+				SCOPED_TRACE(file);
+				SessionRig rig;
+				const DeviceID device = rig.AddPlugin(rig.AddTrack(), file);
+				rig.Settle();
+				const usize step = rig.GetStep();
+				for (i32 i = 0; i < 4; ++i) {
+					if (marked)
+						rig.Do(device, TestPluginAct::Begin, i);
+					rig.Do(device, TestPluginAct::Edit, i, 0.125);
+					if (marked)
+						rig.Do(device, TestPluginAct::End, i);
+				}
+				rig.Tick(60);
+				EXPECT_EQ(rig.GetStep(), step + 1);
+				EXPECT_NEAR(rig.GetValue(device, 3), 0.125, kClose);
+				rig.GetDocument().Undo();
+				rig.Tick(4);
+				EXPECT_NEAR(rig.GetPlugin(device).GetValue(0), 1.0, kClose);
+				EXPECT_NEAR(rig.GetPlugin(device).GetValue(1), 0.5, kClose);
+				EXPECT_NEAR(rig.GetPlugin(device).GetValue(2), 0.0, kClose);
+			}
+		}
+	}
+
+	HIDDEN_TEST(PluginEdits, ClosedWindowEndsGesture) {
+		SessionRig rig;
+		const DeviceID device = rig.AddPlugin(rig.AddTrack(), VST2("TestVST2"));
+		rig.Settle();
+		const usize step = rig.GetStep();
+		rig.Do(device, TestPluginAct::Begin, 1);
+		rig.Do(device, TestPluginAct::Edit, 1, 0.9);
+		rig.Tick(90);
+		EXPECT_EQ(rig.GetStep(), step);
+		rig.session.CloseEditor(device);
+		rig.Tick(90);
+		EXPECT_EQ(rig.GetStep(), step + 1);
+		EXPECT_EQ(rig.GetDocument().GetDragOwner(), nullptr);
+	}
+
 	HIDDEN_TEST(PluginEdits, EditsGoOnAfterDeleteAndUndo) {
 		for (const std::string& file : kFiles) {
 			SCOPED_TRACE(file);
@@ -108,6 +150,108 @@ namespace daw::test {
 			rig.Tick(4);
 			EXPECT_NEAR(rig.GetPlugin(device).GetValue(0), 1.0, kClose);
 		}
+	}
+
+	TEST(PluginEdits, UndoOfRoundedValues) {
+		for (const std::string& file : kFiles) {
+			SCOPED_TRACE(file);
+			SessionRig rig;
+			const DeviceID device = rig.AddPlugin(rig.AddTrack(), file);
+			rig.Settle();
+			rig.Let(device, TestPluginAct::Round, 1, 4.0);
+			const ParamRef tone = rig.GetParam(device, 1);
+			rig.session.GetControls().Set(tone, 0.75);
+			rig.Tick(10);
+			EXPECT_NEAR(rig.GetPlugin(device).GetValue(1), 0.75, kClose);
+			rig.session.GetControls().Set(tone, 0.3);
+			rig.Tick(10);
+			EXPECT_NEAR(rig.GetPlugin(device).GetValue(1), 0.25, kClose);
+			EXPECT_NEAR(rig.GetValue(device, 1), 0.3, kClose);
+			rig.GetDocument().Undo();
+			rig.Tick(10);
+			EXPECT_NEAR(rig.GetPlugin(device).GetValue(1), 0.75, kClose);
+			rig.GetDocument().Undo();
+			rig.Tick(10);
+			EXPECT_NEAR(rig.GetPlugin(device).GetValue(1), 0.5, kClose);
+		}
+	}
+
+	TEST(PluginEdits, PresetReplacesRoundedValue) {
+		for (const std::string& file : kFiles) {
+			SCOPED_TRACE(file);
+			SessionRig rig;
+			const DeviceID device = rig.AddPlugin(rig.AddTrack(), file);
+			rig.Settle();
+			rig.Let(device, TestPluginAct::Round, 1, 4.0);
+			rig.session.GetControls().Set(rig.GetParam(device, 1), 0.3);
+			rig.Tick(10);
+			rig.Let(device, TestPluginAct::Drift, 1, 0.75);
+			rig.Tick(10);
+			EXPECT_NEAR(rig.GetValue(device, 1), 0.75, kClose);
+			EXPECT_NEAR(rig.GetPlugin(device).GetValue(1), 0.75, kClose);
+		}
+	}
+
+	TEST(PluginEdits, UndoRestoresDrivenKnobs) {
+		for (const std::string& file : kFiles) {
+			SCOPED_TRACE(file);
+			SessionRig rig;
+			const DeviceID rack = rig.AddDevice(rig.AddTrack(), "Rack");
+			const DeviceID device = rig.AddPlugin(find::DeviceByID(rig.Get(), rack).device->GetRack()->chains[0]->id, file);
+			rig.Settle();
+			rig.Apply([&](Draft& draft) {
+				edits::MapMacro(draft, rack, 0, rig.GetParam(device, 0), 0.0, 1.0, 0.25);
+				edits::AddPoint(draft, rig.GetParam(device, 1), 0.0, 0.9);
+			});
+			rig.Tick(4);
+			EXPECT_NEAR(rig.GetPlugin(device).GetValue(0), 0.25, 0.01);
+			EXPECT_NEAR(rig.GetPlugin(device).GetValue(1), 0.9, kClose);
+			EXPECT_NEAR(rig.GetValue(device, 0), 1.0, kClose);
+			EXPECT_NEAR(rig.GetValue(device, 1), 0.5, kClose);
+			rig.GetDocument().Undo();
+			rig.Tick(4);
+			EXPECT_NEAR(rig.GetPlugin(device).GetValue(0), 1.0, kClose);
+			EXPECT_NEAR(rig.GetPlugin(device).GetValue(1), 0.5, kClose);
+		}
+	}
+
+	TEST(PluginEdits, HistoryJumpsRestoreKnobs) {
+		for (const std::string& file : kFiles) {
+			SCOPED_TRACE(file);
+			SessionRig rig;
+			const TrackID track = rig.AddTrack();
+			const DeviceID device = rig.AddPlugin(track, file);
+			rig.Settle();
+			const usize step = rig.GetStep();
+			rig.Apply([&](Draft& draft) { draft.EditTrack(track)->name = "Renamed"; });
+			rig.Tick(4);
+			rig.Let(device, TestPluginAct::Drift, 1, 0.25);
+			rig.session.GetControls().Set(rig.GetParam(device, 1), 0.9);
+			rig.Tick(4);
+			rig.GetDocument().JumpTo(step);
+			rig.Tick(4);
+			EXPECT_NEAR(rig.GetPlugin(device).GetValue(1), 0.25, kClose);
+		}
+	}
+
+	TEST(PluginEdits, OtherStatesKeepTheirValues) {
+		SessionRig rig;
+		const DeviceID device = rig.AddPlugin(rig.AddTrack(), VST2("TestVST2"));
+		rig.Settle();
+		auto state = std::make_shared<PluginState>();
+		const f32 values[4] = {0.25f, 0.25f, 0.25f, 0.25f};
+		state->data.assign((const u8*)values, (const u8*)values + sizeof(values));
+		rig.Apply([&](Draft& draft) { draft.EditDevice(device)->GetPlugin()->state = std::make_shared<PluginStateCell>(PluginStateCell{state}); });
+		rig.Tick(4);
+		EXPECT_NEAR(rig.GetPlugin(device).GetValue(1), 0.25, kClose);
+		rig.session.GetControls().Set(rig.GetParam(device, 1), 0.9);
+		rig.Tick(4);
+		rig.GetDocument().Undo();
+		rig.Tick(4);
+		EXPECT_NEAR(rig.GetPlugin(device).GetValue(1), 0.25, kClose);
+		rig.GetDocument().Undo();
+		rig.Tick(4);
+		EXPECT_NEAR(rig.GetPlugin(device).GetValue(1), 0.5, kClose);
 	}
 
 	HIDDEN_TEST(PluginEdits, PresetAddsNoStep) {
@@ -276,6 +420,9 @@ namespace daw::test {
 		EXPECT_NEAR(rig.GetValue(device, 1), 0.9, kClose);
 		EXPECT_EQ(rig.GetStep(), step + 2);
 		EXPECT_EQ(find::TrackByID(rig.Get(), track)->mixer.volumeDb, -9.0);
+		rig.GetDocument().Undo();
+		rig.Tick(4);
+		EXPECT_NEAR(rig.GetPlugin(device).GetValue(1), 0.5, kClose);
 	}
 
 	HIDDEN_TEST(PluginEdits, LearnAddsTouchedKnobs) {
@@ -286,6 +433,7 @@ namespace daw::test {
 		rig.Settle();
 		rig.session.GetPluginEdits().SetLearning(device);
 		rig.Do(device, TestPluginAct::Edit, 2, 0.5);
+		rig.Tick();
 		rig.Do(device, TestPluginAct::Edit, 0, 0.5);
 		rig.Tick(60);
 		rig.Do(other, TestPluginAct::Edit, 1, 0.1);
@@ -380,6 +528,37 @@ namespace daw::test {
 		EXPECT_NEAR(rig.GetPlugin(device).GetValue(0), 0.25, kClose);
 		EXPECT_NEAR(rig.GetPlugin(device).GetValue(1), 0.8, kClose);
 		EXPECT_TRUE(find::TrackByID(rig.Get(), track)->unresolved.empty());
+	}
+
+	TEST(PluginEdits, ResolvesOldVersions) {
+		SessionRig rig;
+		const TrackID track = rig.AddTrack();
+		const TrackID other = rig.AddTrack();
+		const DeviceID device = rig.AddPlugin(track, VST2("TestVST2"));
+		auto curve = std::make_shared<Curve>();
+		curve->name = "Tone";
+		curve->points = {MakePoint(0.0, 0.8)};
+		rig.Apply([&](Draft& draft) { draft.EditTrack(track)->unresolved.push_back(curve); });
+		rig.Apply([&](Draft& draft) { edits::MoveDevices(draft, {device}, other, 0); });
+		rig.Settle();
+		rig.GetDocument().Undo();
+		rig.Tick(4);
+		EXPECT_TRUE(find::TrackByID(rig.Get(), track)->unresolved.empty());
+		EXPECT_NEAR(rig.GetPlugin(device).GetValue(1), 0.8, kClose);
+	}
+
+	HIDDEN_TEST(PluginEdits, EditBeforeNewParameterList) {
+		SessionRig rig;
+		const DeviceID device = rig.AddPlugin(rig.AddTrack(), "TestVST3.vst3");
+		rig.Settle();
+		const ParamRef tone = rig.GetParam(device, 1);
+		rig.Do(device, TestPluginAct::Edit, 1, 0.9);
+		rig.Do(device, TestPluginAct::Shuffle);
+		rig.Tick(60);
+		EXPECT_NEAR(edits::GetParam(rig.Get(), tone).value_or(-1.0), 0.9, kClose);
+		rig.GetDocument().Undo();
+		rig.Tick(4);
+		EXPECT_NEAR(rig.session.GetControls().GetValue(tone), 0.5, kClose);
 	}
 
 	TEST(PluginEdits, NotePluginFeedsNextPlugin) {

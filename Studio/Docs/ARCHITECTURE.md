@@ -70,7 +70,7 @@ Priority: modulator > macro > automation > knob.
 List of labeled versions (max 200). A drag replaces the current version until it ends (1 step) or gets canceled.
 
 - Wheel turns/arrow keys in a row = 1 step (merge key) until a pause of 1.5 s
-- Facts found later (length of a file, parameters of a loaded plugin) rewrite all versions without a step
+- Facts found later (length of a file, parameters of a loaded plugin, a plugin parameter's value before its 1st edit) rewrite all versions without a step. The last one only versions with the same state cell
 - Plugin state is large -> stored in a cell shared by all versions of a device. Only a replaced state gets a new cell. Edits in a plugin's window are stored as `key -> value` (undoable)
 
 ## 4. Render engine
@@ -152,7 +152,9 @@ VST2 (separate ABI declaration) + VST3 behind `PluginInstance` (parameters, stat
 - Plugins load 1 per frame after the project is open, at the earliest 1 frame after the card shows up (a load blocks). A missing one is saved with the same state + automation. Same for a state the plugin couldn't read (until the user changes something in its window)
 - Plugins can output notes for the next devices (`makesNotes`) + listen to another track. Mono plugins get both channels mixed. The VST3 sidechain bus is only active with a source (plugins listen to it as soon as it's active)
 - **Scan:** 1 `MSDAWConsole` process per file (a crash only marks that file). Results cached by path/size/time. Follows links. Plugins in a folder it can't read stay in the list
-- **Edits in a plugin's window:** 1 undo step per gesture. Changes without an open window (or > 1 s after closing it) aren't edits of the user. Not undoable: hidden/not automatable parameters + preset selectors
+- **Edits in a plugin's window:** 1 undo step per gesture. Several parameters in 1 frame = 1 gesture (presets). Changes without an open window (or > 1 s after closing it) aren't edits of the user. Not undoable: hidden/not automatable parameters + preset selectors
+- **Stored values:** a parameter has none until its 1st edit or until automation/a macro/a modulator drives it. Then the value from before goes into all versions with the same state cell
+- **Rounded values:** the document stores what the user set. The plugin changed a value only if it's neither the last one it was told nor its answer to it
 - **Locking out audio:** the main thread claims a plugin to restart it/load a state/flush values/replace its parameter list. A live block is silent meanwhile, an export waits. New names don't need it
 - **Deleted plugins** run for up to 2 min (undo finds them). Libs are never unloaded (some crash on unload)
 - `LoadGuard`: a plugin that crashed the app on load isn't loaded again until the user agrees

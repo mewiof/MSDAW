@@ -83,6 +83,7 @@ enum class TestPluginAct : std::int32_t {
 	Touch,
 	Resize,
 	Thump,
+	Round,
 	Nag,
 	OnlySide,
 	AddField

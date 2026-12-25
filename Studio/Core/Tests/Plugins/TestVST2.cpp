@@ -22,6 +22,7 @@ namespace {
 		Effect effect = {};
 		HostCallback host = nullptr;
 		f32 values[kParams] = {1.0f, 0.5f, 0.0f, 0.25f};
+		f32 steps[kParams] = {};
 		std::bitset<128> keys;
 		f32 thump = 0.0f;
 		f32 noise = 0.0f;
@@ -207,7 +208,8 @@ namespace {
 
 	void SetParameter(Effect* effect, i32 index, f32 value) {
 		auto& plugin = *(Plugin*)effect->object;
-		plugin.values[index] = value;
+		const f32 steps = plugin.steps[index];
+		plugin.values[index] = steps > 0.0f ? std::round(value * steps) / steps : value;
 		sLog.AddValue(sLog.frames, (std::uint32_t)index, value);
 		Ask(plugin, HostOpcode::Automate, index, 0, nullptr, value);
 	}
@@ -261,6 +263,9 @@ TEST_EXPORT void TestDo(TestPluginAct act, std::int32_t index, double value) {
 		break;
 	case TestPluginAct::Thump:
 		plugin.thump = (f32)value;
+		break;
+	case TestPluginAct::Round:
+		plugin.steps[index] = (f32)value;
 		break;
 	case TestPluginAct::Nag:
 		plugin.nags = true;

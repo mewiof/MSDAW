@@ -9,6 +9,7 @@
 
 #include <array>
 #include <atomic>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -65,6 +66,9 @@ namespace daw {
 		bool HasEditor() const { return mHasEditor; }
 
 		virtual f64 GetValue(u32 index) const = 0;
+		// its value right after it was told one (some plugins round it)
+		f64 GetAnswer(u32 index) const { return mTold[index].answer.load(std::memory_order_relaxed); }
+		void ReadAnswer(u32 index, f64 told);
 		virtual std::string GetText(u32 index) const = 0;
 		virtual std::optional<std::string> Format(u32 index, f64 value) const = 0;
 		virtual std::string Probe(u32 index, f64 value) { return Format(index, value).value_or(std::string()); }
@@ -110,6 +114,7 @@ namespace daw {
 		};
 
 		ParamKey GetKey(u32 index) const { return mOwnTable->keys[index]; }
+		bool IsAt(u32 index, f64 value) const;
 		bool SetParams(std::vector<PluginParam> params);
 		// under a claim
 		virtual void OnNewKeys(const std::vector<PluginParam>& before) { (void)before; }
@@ -144,6 +149,11 @@ namespace daw {
 		bool mRelease = false;
 		bool mCut = false;
 	private:
+		struct Told {
+			std::atomic<f64> value{std::numeric_limits<f64>::quiet_NaN()};
+			std::atomic<f64> answer{std::numeric_limits<f64>::quiet_NaN()};
+		};
+
 		// for other threads, replaced as a whole (plugins can report edits anytime)
 		struct Table {
 			explicit Table(const std::vector<PluginParam>& params);
@@ -161,6 +171,7 @@ namespace daw {
 		std::unique_ptr<Table> mOwnTable = std::make_unique<Table>(mParams);
 		std::atomic<Table*> mTable{mOwnTable.get()};
 		std::atomic<u32> mReporting{0};
+		std::vector<Told> mTold;
 		u32 mRevision = 0;
 		std::vector<PluginEvent> mEvents;
 		bool mReady = false;

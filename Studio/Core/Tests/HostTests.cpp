@@ -544,6 +544,31 @@ namespace daw::test {
 		EXPECT_FLOAT_EQ(out.left[32], 0.3f);
 	}
 
+	TEST(VST3HostTest, OpensOneQueuePerParameter) {
+		vst3::ParameterChanges changes;
+		i32 first = -1;
+		EXPECT_NE(changes.addParameterData(5, first), nullptr);
+		EXPECT_EQ(first, 0);
+		changes.Resize(300);
+		for (const u32 block : {0u, 1u}) {
+			changes.Clear();
+			for (const bool again : {false, true}) {
+				for (i32 i = 0; i < 300; ++i) {
+					i32 index = -1;
+					Steinberg::Vst::IParamValueQueue* queue = changes.addParameterData(block + (u32)i * 4096, index);
+					EXPECT_EQ(index, i) << again;
+					EXPECT_EQ(queue, changes.getParameterData(index));
+					EXPECT_EQ(queue->getParameterId(), block + (u32)i * 4096);
+				}
+			}
+			EXPECT_EQ(changes.getParameterCount(), 300);
+			i32 index = -1;
+			EXPECT_NE(changes.addParameterData(77, index), nullptr);
+			EXPECT_EQ(changes.getParameterCount(), 300);
+			EXPECT_EQ(changes.Open(77), nullptr);
+		}
+	}
+
 	TEST(VST3HostTest, NotesKeepIDs) {
 		HostRig rig("TestVST3.vst3");
 		rig.Run(1, {MIDIEvent::NoteOn(0, 60, 100, 41), MIDIEvent::NoteOn(10, 60, 100, 42), MIDIEvent::NoteOff(20, 60, 41)});

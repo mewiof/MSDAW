@@ -150,9 +150,6 @@ namespace daw {
 			vst3::ParameterChanges mAnswers;
 			vst3::EventList mEvents{MIDIList::kCapacity + HeldNotes::kCapacity};
 			vst3::EventList mMade{MIDIList::kCapacity};
-			std::vector<vst3::ValueQueue*> mQueueOf;
-			std::vector<u64> mQueueBlock;
-			u64 mBlock = 0;
 			std::vector<u32> mControlled;
 			f64 mBeat = 0.0;
 			f64 mBeatsPerFrame = 0.0;
@@ -285,8 +282,6 @@ namespace daw {
 		mMoved.Resize(GetParamCount());
 		mChanges.Resize(GetParamCount());
 		mAnswers.Resize(GetParamCount());
-		mQueueOf.assign(GetParamCount(), nullptr);
-		mQueueBlock.assign(GetParamCount(), 0);
 		ReadControllers();
 	}
 
@@ -484,16 +479,10 @@ namespace daw {
 	void VST3Plugin::AddParam(u32 index, u32 frame, f64 value) {
 		if (index >= GetParamCount())
 			return;
-		if (mQueueBlock[index] != mBlock) {
-			vst3::ValueQueue* queue = mChanges.Begin(GetParams()[index].key);
-			if (!queue) {
-				mWanted.Set(index, value);
-				return;
-			}
-			mQueueBlock[index] = mBlock;
-			mQueueOf[index] = queue;
-		}
-		mQueueOf[index]->Add((i32)frame, value);
+		if (vst3::ValueQueue* queue = mChanges.Open(GetParams()[index].key))
+			queue->Add((i32)frame, value);
+		else
+			mWanted.Set(index, value);
 	}
 
 	void VST3Plugin::AddNote(const MIDIEvent& event, u32 frame) {
@@ -547,7 +536,6 @@ namespace daw {
 		const PlayState& play = context.play;
 		mBeat = play.beat;
 		mBeatsPerFrame = play.playing ? play.GetBeatsPerFrame() : 0.0;
-		++mBlock;
 		mChanges.Clear();
 		mAnswers.Clear();
 		mEvents.Clear();

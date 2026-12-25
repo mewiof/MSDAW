@@ -120,19 +120,31 @@ namespace daw::vst3 {
 
 	class ParameterChanges final : public sdk::U::ImplementsNonDestroyable<sdk::U::Directly<vst::IParameterChanges>> {
 	public:
+		ParameterChanges() { Resize(0); }
 		void Resize(u32 params);
 
-		void Clear() { mCount = 0; }
+		void Clear() {
+			mCount = 0;
+			++mBlock;
+		}
 		u32 GetCount() const { return mCount; }
 		ValueQueue& Get(u32 index) { return mQueues[index]; }
-		ValueQueue* Begin(vst::ParamID id);
+		ValueQueue* Open(vst::ParamID id);
 
 		sdk::int32 PLUGIN_API getParameterCount() override { return (sdk::int32)mCount; }
 		vst::IParamValueQueue* PLUGIN_API getParameterData(sdk::int32 index) override;
 		vst::IParamValueQueue* PLUGIN_API addParameterData(const vst::ParamID& id, sdk::int32& index) override;
 	private:
+		// hash table, entries of older blocks are free
+		struct Entry {
+			u64 block = 0;
+			u32 queue = 0;
+		};
+
 		std::vector<ValueQueue> mQueues;
+		std::vector<Entry> mEntries;
 		ValueQueue mSpare;
 		u32 mCount = 0;
+		u64 mBlock = 1;
 	};
 }

@@ -8,6 +8,7 @@
 #include "pluginterfaces/vst/ivstpluginterfacesupport.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstring>
 #include <format>
 #include <memory>
@@ -319,14 +320,25 @@ namespace daw::vst3 {
 
 	void ParameterChanges::Resize(u32 params) {
 		mQueues = std::vector<ValueQueue>(std::clamp(params, 16u, 4096u));
+		mEntries = std::vector<Entry>(std::bit_ceil(mQueues.size() * 2));
 		mCount = 0;
 	}
 
-	ValueQueue* ParameterChanges::Begin(vst::ParamID id) {
-		if (mCount == mQueues.size())
-			return nullptr;
-		mQueues[mCount].Begin(id);
-		return &mQueues[mCount++];
+	ValueQueue* ParameterChanges::Open(vst::ParamID id) {
+		usize at = id * 0x9E3779B97F4A7C15 >> 32;
+		for (;; ++at) {
+			Entry& entry = mEntries[at & (mEntries.size() - 1)];
+			if (entry.block == mBlock) {
+				if (mQueues[entry.queue].GetID() == id)
+					return &mQueues[entry.queue];
+				continue;
+			}
+			if (mCount == mQueues.size())
+				return nullptr;
+			entry = {mBlock, mCount};
+			mQueues[mCount].Begin(id);
+			return &mQueues[mCount++];
+		}
 	}
 
 	vst::IParamValueQueue* PLUGIN_API ParameterChanges::getParameterData(sdk::int32 index) {
@@ -334,15 +346,11 @@ namespace daw::vst3 {
 	}
 
 	vst::IParamValueQueue* PLUGIN_API ParameterChanges::addParameterData(const vst::ParamID& id, sdk::int32& index) {
-		for (u32 i = 0; i < mCount; ++i) {
-			if (mQueues[i].GetID() == id) {
-				index = (sdk::int32)i;
-				return &mQueues[i];
-			}
+		if (ValueQueue* queue = Open(id)) {
+			index = (sdk::int32)(queue - mQueues.data());
+			return queue;
 		}
 		index = (sdk::int32)mCount;
-		if (ValueQueue* queue = Begin(id))
-			return queue;
 		mSpare.Begin(id);
 		return &mSpare;
 	}

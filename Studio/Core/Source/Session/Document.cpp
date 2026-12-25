@@ -1,5 +1,6 @@
 #include "Session/Document.h"
 
+#include "Base/File.h"
 #include "Base/Text.h"
 
 namespace daw {
@@ -52,24 +53,26 @@ namespace daw {
 	}
 
 	Status Document::Open(const std::filesystem::path& path, std::vector<std::string>& warnings) {
+		const std::filesystem::path full = MakeAbsolute(path);
 		ProjectFile file;
-		const Status status = LoadProject(path, file);
+		const Status status = LoadProject(full, file);
 		if (!status)
 			return status;
 		warnings = std::move(file.warnings);
-		mPath = file.legacy ? std::filesystem::path() : path;
-		mName = PathText(path.stem());
+		mPath = file.legacy ? std::filesystem::path() : full;
+		mName = PathText(full.stem());
 		Take(std::move(file));
 		return {};
 	}
 
 	Status Document::Save(const std::filesystem::path& path) {
 		EndDrag();
-		const Status status = SaveProject(path, Get(), view);
+		const std::filesystem::path full = MakeAbsolute(path);
+		const Status status = SaveProject(full, Get(), view);
 		if (!status)
 			return status;
-		mPath = path;
-		mName = PathText(path.stem());
+		mPath = full;
+		mName = PathText(full.stem());
 		mHistory.MarkSaved();
 		return {};
 	}

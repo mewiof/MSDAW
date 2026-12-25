@@ -95,6 +95,31 @@ namespace daw::test {
 		std::filesystem::remove(path);
 	}
 
+	TEST(Document, RelativePathsFindSamples) {
+		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "MSDAWRelative";
+		std::filesystem::create_directories(folder / "Samples");
+		ASSERT_TRUE(WriteFileAtomic(folder / "Samples" / "Kick.wav", "x"));
+		const std::filesystem::path before = std::filesystem::current_path();
+		std::filesystem::current_path(folder);
+		Document document;
+		document.Apply("Add", [&](Draft& draft) {
+			AudioClip audio;
+			audio.path = PathText(folder / "Samples" / "Kick.wav");
+			edits::AddAudioClip(draft, edits::AddTrack(draft), 0.0, audio, "Kick");
+		});
+		const Status saved = document.Save("Samples/../Song.msdaw");
+		std::string text;
+		(void)ReadFile(folder / "Song.msdaw", text);
+		std::vector<std::string> warnings;
+		const Status opened = document.Open("Song.msdaw", warnings);
+		std::filesystem::current_path(before);
+		std::filesystem::remove_all(folder);
+		EXPECT_TRUE(saved);
+		EXPECT_TRUE(opened);
+		EXPECT_NE(text.find("\"relative\": \"Samples/Kick.wav\""), std::string::npos);
+		EXPECT_EQ(document.GetPath().native(), (folder / "Song.msdaw").native());
+	}
+
 	TEST(Document, LegacyProjectNeedsNewName) {
 		const std::filesystem::path path = std::filesystem::temp_directory_path() / "MSDAWOld.msdaw";
 		ASSERT_TRUE(WriteFileAtomic(path, "PROJECT_BEGIN\r\nVERSION 7\r\nBPM 150\r\nPROJECT_END\r\n"));

@@ -506,7 +506,7 @@ namespace daw {
 				return status;
 			if (!edits::AcceptsClips(*track))
 				return Status::Error("groups/the master can't have clips");
-			const std::filesystem::path path = TextPath(call.in["path"].AsString());
+			const std::filesystem::path path = MakeAbsolute(TextPath(call.in["path"].AsString()));
 			const SampleStore::Entry& entry = call.session.GetSamples().Load(PathText(path));
 			if (!entry.sample)
 				return Status::Error(entry.error);
@@ -764,7 +764,7 @@ namespace daw {
 
 		Status StartExport(Call& call) {
 			Exporter::Settings settings;
-			settings.path = TextPath(call.in["path"].AsString());
+			settings.path = MakeAbsolute(TextPath(call.in["path"].AsString()));
 			settings.start = call.in["start"].AsNumber(0.0);
 			settings.end = call.in["end"].AsNumber(edits::GetContentEnd(call.Get()));
 			settings.tail = call.in["tail"].AsNumber(0.0);

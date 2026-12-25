@@ -18,6 +18,9 @@ namespace daw {
 
 	std::FILE* OpenToWrite(const std::filesystem::path& path);
 
+	// 1 spelling per file (without "..", separators of the system)
+	std::filesystem::path MakeAbsolute(const std::filesystem::path& path);
+
 	bool IsHidden(const std::filesystem::path& path);
 
 	std::filesystem::path GetAppFolder();

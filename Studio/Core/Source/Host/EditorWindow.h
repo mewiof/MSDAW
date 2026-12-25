@@ -73,6 +73,8 @@ namespace daw {
 		};
 		std::array<i32, 2> GetPosition() const;
 
+		// of any plugin, or of a window it opened
+		static bool HasFocus();
 		static void Pump();
 		static void Update();
 	private:

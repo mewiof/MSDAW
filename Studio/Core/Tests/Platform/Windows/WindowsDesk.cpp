@@ -31,7 +31,7 @@ namespace daw::test {
 	}
 
 	void* OpenAppWindow() {
-		return CreateWindowExW(0, L"STATIC", L"", WS_OVERLAPPEDWINDOW, 0, 0, 800, 600, nullptr, nullptr, nullptr, nullptr);
+		return CreateWindowExW(0, L"STATIC", L"", WS_OVERLAPPEDWINDOW, 0, 0, 800, 600, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
 	}
 
 	void* GetDisplay() {

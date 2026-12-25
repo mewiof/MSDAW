@@ -434,6 +434,26 @@ namespace daw::test {
 		});
 	}
 
+	TEST_P(HostBothTest, KnowsWindowFocus) {
+		RunHidden([&] {
+			void* app = OpenAppWindow();
+			HostRig rig(GetParam());
+			EditorOptions options;
+			options.owner = app;
+			ASSERT_TRUE(rig.plugin->OpenEditor(options));
+			FocusWindow(app);
+			PumpMessages();
+			EXPECT_FALSE(EditorWindow::HasFocus());
+			FocusWindow(rig.plugin->GetWindow()->GetHandle());
+			PumpMessages();
+			EXPECT_TRUE(EditorWindow::HasFocus());
+			rig.plugin->CloseEditor();
+			PumpMessages();
+			EXPECT_FALSE(EditorWindow::HasFocus());
+			CloseAppWindow(app);
+		});
+	}
+
 	HIDDEN_TEST(CloseGuardTest, CloseRequestLeavesWindowOpen) {
 		void* window = OpenAppWindow();
 		CloseGuard guard;

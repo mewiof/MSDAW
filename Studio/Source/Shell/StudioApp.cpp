@@ -3,9 +3,25 @@
 #include "Base/Log.h"
 #include "Base/Process.h"
 #include "Base/Text.h"
+#include "Host/EditorWindow.h"
 
 namespace daw {
 	namespace {
+#ifndef MSDAW_CONSOLE
+		// setting of the engine (it reads it every frame)
+		i32* FindBackgroundRate() {
+			Vector<SettingsCategoryInfo> categories;
+			Settings::GetCategories(categories);
+			for (const SettingsCategoryInfo& category : categories) {
+				for (u32 i = 0; category.path == "Player" && i < category.type->fieldCount; ++i) {
+					if (category.type->fields[i].name == StringHash("backgroundFrameRate"))
+						return (i32*)category.type->fields[i].addrFn(category.live);
+				}
+			}
+			return nullptr;
+		}
+#endif
+
 		void WriteLog(LogLevel level, std::string_view message) {
 			switch (level) {
 			case LogLevel::Info:
@@ -56,6 +72,8 @@ namespace daw {
 		// in the editor the window isn't ours
 		if (window.IsValid()) {
 			mCloseGuard.Hold(window->GetNativeHandle().display, window->GetNativeHandle().window);
+			mBackgroundRate = FindBackgroundRate();
+			mUsualRate = mBackgroundRate ? *mBackgroundRate : 0;
 			if (mStudio->GetPreferences().maximized)
 				window->Maximize();
 		}
@@ -100,6 +118,7 @@ namespace daw {
 		mStudio->HandleClicks();
 		Refresh();
 		ShowCursor();
+		SetPace();
 	}
 
 	void StudioApp::Refresh() {
@@ -107,6 +126,12 @@ namespace daw {
 		mOutput.Update(mStudio->GetSeconds());
 		mShell->SetAudioRunning(mOutput.IsRunning());
 		mShell->Update();
+	}
+
+	void StudioApp::SetPace() {
+		// the engine doesn't know plugin windows (would run them + the app at the background rate)
+		if (mBackgroundRate)
+			*mBackgroundRate = EditorWindow::HasFocus() ? 0 : mUsualRate;
 	}
 
 	void StudioApp::ShowCursor() {

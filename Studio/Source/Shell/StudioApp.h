@@ -22,11 +22,14 @@ namespace daw {
 	private:
 		void Refresh();
 		void ShowCursor();
+		void SetPace();
 		void OnFilesDropped(const FilesDroppedEvent& event);
 
 		std::unique_ptr<Studio> mStudio;
 		std::unique_ptr<Shell> mShell;
 		MasterOutput mOutput;
 		CloseGuard mCloseGuard;
+		i32* mBackgroundRate = nullptr;
+		i32 mUsualRate = 0;
 	};
 }

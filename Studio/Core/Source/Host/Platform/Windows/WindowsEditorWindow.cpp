@@ -9,6 +9,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <string_view>
 
 namespace daw {
 	namespace {
@@ -318,6 +319,15 @@ namespace daw {
 			break;
 		}
 		return DefWindowProcW(handle, message, first, second);
+	}
+
+	bool EditorWindow::HasFocus() {
+		const HWND window = GetActiveWindow();
+		wchar_t name[32] = {};
+		if (!window || !GetClassNameW(window, name, (int)std::size(name)))
+			return false;
+		// plugins make windows with the instance of their file
+		return std::wstring_view(name) == kClassName || (HINSTANCE)GetWindowLongPtrW(window, GWLP_HINSTANCE) != GetModuleHandleW(nullptr);
 	}
 
 	void EditorWindow::Pump() {

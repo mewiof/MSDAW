@@ -161,6 +161,7 @@ namespace daw {
 		unsigned long request = 0;
 		Clock::time_point resized = {};
 		std::bitset<256> keys = {};
+		bool focused = false;
 
 		static inline std::vector<State*> sWindows;
 
@@ -280,6 +281,8 @@ namespace daw {
 		if (event.mode == NotifyGrab || event.mode == NotifyUngrab)
 			return;
 		ReleaseKeys();
+		if (event.detail != NotifyInferior)
+			focused = event.type == FocusIn && event.detail <= NotifyNonlinearVirtual;
 		// without a grab, keys go to the window under the pointer
 		const bool own = event.type == FocusIn && event.detail != NotifyVirtual && event.detail != NotifyNonlinearVirtual;
 		sDesktop->x.XUngrabKey(sDesktop->display, AnyKey, AnyModifier, handle);
@@ -463,6 +466,10 @@ namespace daw {
 		const Rect rect = sDesktop->GetRect(mState->handle);
 		const std::vector<long> frame = sDesktop->ReadLongs(mState->handle, "_NET_FRAME_EXTENTS", 4);
 		return frame.size() == 4 ? std::array<i32, 2>{rect.left - (i32)frame[0], rect.top - (i32)frame[2]} : std::array<i32, 2>{rect.left, rect.top};
+	}
+
+	bool EditorWindow::HasFocus() {
+		return std::ranges::any_of(State::sWindows, &State::focused);
 	}
 
 	void EditorWindow::Pump() {

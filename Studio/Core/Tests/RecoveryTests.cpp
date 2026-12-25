@@ -189,6 +189,20 @@ namespace daw::test {
 		EXPECT_EQ(value, 0.25f);
 	}
 
+	TEST(RecoveryTest, CopiesHaveRunningTake) {
+		SessionRig rig;
+		const TrackID track = rig.AddTrack();
+		ASSERT_TRUE(rig.session.Save(rig.folder / "Song.msdaw"));
+		ASSERT_TRUE(rig.session.StartRecording(track));
+		rig.Tick(4);
+		rig.session.Record({MIDIEvent::NoteOn(0, 60, 100, -1), rig.seconds});
+		rig.Tick(4);
+		WriteCopy(rig);
+		EXPECT_TRUE(rig.session.GetRecorder().IsRecording());
+		EXPECT_TRUE(rig.Get().tracks[0]->clips.empty());
+		EXPECT_EQ(Read(rig.folder / "Recovery").project->tracks.at(0)->clips.size(), 1u);
+	}
+
 	TEST(LoadGuardTest, CrashedPluginIsNotReloaded) {
 		SessionRig rig;
 		const std::string plugin = MakeRef(VST2("TestVST2")).path;

@@ -21,7 +21,7 @@ namespace daw {
 		}
 	}
 
-	Recovery::Recovery(std::filesystem::path folder, Document& document, PluginHost& plugins, Background& background) : mFolder(std::move(folder)), mFile(mFolder / std::format("{}-{}.msdaw", GetProcessNumber(), GetProcessStart(GetProcessNumber()))), mDocument(document), mPlugins(plugins), mBackground(background) {}
+	Recovery::Recovery(std::filesystem::path folder, Document& document, const Recorder& recorder, PluginHost& plugins, Background& background) : mFolder(std::move(folder)), mFile(mFolder / std::format("{}-{}.msdaw", GetProcessNumber(), GetProcessStart(GetProcessNumber()))), mDocument(document), mRecorder(recorder), mPlugins(plugins), mBackground(background) {}
 
 	std::filesystem::path Recovery::GetNote(const std::filesystem::path& file) {
 		std::filesystem::path note = file;
@@ -90,7 +90,7 @@ namespace daw {
 	void Recovery::Update(f64 seconds, bool busy) {
 		if (mFolder.empty())
 			return;
-		if (!mDocument.IsModified()) {
+		if (!mDocument.IsModified() && !mRecorder.HasNotes()) {
 			if (mWritten || !mRestored.empty())
 				Forget();
 			mNext = -1.0;
@@ -140,8 +140,10 @@ namespace daw {
 		note.Field("name", mDocument.GetName());
 		note.Field("path", PathText(mDocument.GetPath()));
 		note.EndObject();
+		Draft draft(mWritten);
+		mRecorder.Insert(draft);
 		mBackground.Run(
-			[project = edits::Freeze(mWritten), view = mDocument.view, note = note.TakeText(), file = mFile, wanted = mWanted] {
+			[project = edits::Freeze(draft.Finish()), view = mDocument.view, note = note.TakeText(), file = mFile, wanted = mWanted] {
 				std::error_code error;
 				std::filesystem::create_directories(file.parent_path(), error);
 				Status status = WriteFileAtomic(file, WriteProject(*project, view, {}));

@@ -3,6 +3,7 @@
 #include "Base/Background.h"
 #include "Host/PluginHost.h"
 #include "Session/Document.h"
+#include "Session/Recorder.h"
 
 #include <atomic>
 #include <filesystem>
@@ -23,7 +24,7 @@ namespace daw {
 			std::filesystem::file_time_type time;
 		};
 
-		Recovery(std::filesystem::path folder, Document& document, PluginHost& plugins, Background& background);
+		Recovery(std::filesystem::path folder, Document& document, const Recorder& recorder, PluginHost& plugins, Background& background);
 
 		std::vector<Copy> Find() const;
 		Status Restore(const Copy& copy, std::vector<std::string>& warnings);
@@ -42,6 +43,7 @@ namespace daw {
 		std::filesystem::path mFolder;
 		std::filesystem::path mFile;
 		Document& mDocument;
+		const Recorder& mRecorder;
 		PluginHost& mPlugins;
 		Background& mBackground;
 		f64 mNext = -1.0;

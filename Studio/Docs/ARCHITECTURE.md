@@ -80,6 +80,7 @@ List of labeled versions (max 200). A drag replaces the current version until it
 Notes only. `Recorder` places events in `Update` (the engine knows loop jumps by then), each jump starts a new pass.
 
 - `edits::InsertTake` puts a pass into the MIDI clips under it. A clip grows up to the next one (not if hidden notes would come back), new clips fill gaps, audio under a note is cut
+- A running take isn't in the document yet. It counts as an unsaved change (`Session::IsModified`), saved files + recovery copies include it
 
 ## 4. Render engine
 

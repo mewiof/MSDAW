@@ -75,6 +75,7 @@ namespace daw {
 		Status StartRecording(TrackID track);
 		ClipID StopRecording() { return mRecorder.Stop(); }
 		const Recorder& GetRecorder() const { return mRecorder; }
+		bool IsModified() const { return mDocument.IsModified() || mRecorder.HasNotes(); }
 
 		FileImport& GetImport() { return mImport; }
 		FilePreview& GetPreview() { return mPreview; }
@@ -140,8 +141,8 @@ namespace daw {
 		PluginEdits mPluginEdits{mDocument, mPlugins, mEngine};
 		Controls mControls{mDocument, mPlugins, mEngine, mPluginEdits};
 		Mapper mMapper{mDocument, mControls};
-		Recovery mRecovery;
 		Recorder mRecorder{mDocument, mEngine};
+		Recovery mRecovery;
 		FileImport mImport{mDocument, mSamples};
 		FilePreview mPreview{mBackground, mEngine};
 		Readouts mReadouts{mDocument, mEngine};

@@ -137,7 +137,7 @@ namespace daw {
 		}
 
 		Status AskToDiscard(Call& call) {
-			if (call.GetDocument().IsModified() && !call.in["discard"].AsBool())
+			if (call.session.IsModified() && !call.in["discard"].AsBool())
 				return Status::Error("the open project has unsaved changes. Save it (or set \"discard\": true)");
 			return {};
 		}
@@ -315,7 +315,7 @@ namespace daw {
 			const Project& project = call.Get();
 			const ProjectView& view = call.GetDocument().view;
 			AudioEngine& engine = call.session.GetEngine();
-			call.out.BeginObject().Field("app", "MSDAW").Field("project", call.GetDocument().GetName()).Field("path", PathText(call.GetDocument().GetPath())).Field("modified", call.GetDocument().IsModified());
+			call.out.BeginObject().Field("app", "MSDAW").Field("project", call.GetDocument().GetName()).Field("path", PathText(call.GetDocument().GetPath())).Field("modified", call.session.IsModified());
 			call.out.Field("playing", engine.IsPlaying()).Field("recording", call.session.GetRecorder().IsRecording()).Field("beat", engine.GetBeat()).Field("marker", view.selectionStart).Field("bpm", project.bpm);
 			call.out.Key("signature").BeginArray().Value(project.signature.numerator).Value(project.signature.denominator).EndArray();
 			call.out.Field("sampleRate", engine.GetSampleRate()).Field("loading", IsLoading(call)).Field("exporting", call.session.IsExporting()).EndObject();
@@ -355,7 +355,7 @@ namespace daw {
 						++facts.users[midi->sequence];
 				}
 			});
-			call.out.BeginObject().Field("name", call.GetDocument().GetName()).Field("path", PathText(call.GetDocument().GetPath())).Field("modified", call.GetDocument().IsModified()).Field("bpm", project.bpm);
+			call.out.BeginObject().Field("name", call.GetDocument().GetName()).Field("path", PathText(call.GetDocument().GetPath())).Field("modified", call.session.IsModified()).Field("bpm", project.bpm);
 			call.out.Key("signature").BeginArray().Value(project.signature.numerator).Value(project.signature.denominator).EndArray();
 			call.out.Field("end", edits::GetContentEnd(project));
 			call.out.Key("tracks").BeginArray();

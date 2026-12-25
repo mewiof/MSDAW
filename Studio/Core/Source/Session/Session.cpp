@@ -28,7 +28,7 @@ namespace daw {
 		}
 	}
 
-	Session::Session(Settings settings) : mSettings(std::move(settings)), mPlugins(MakeHooks()), mEngine(mSettings.helpers ? AudioEngine(MakeSources(), *mSettings.helpers) : AudioEngine(MakeSources())), mRecovery(mSettings.offline ? std::filesystem::path() : mSettings.dataFolder / "Recovery", mDocument, mPlugins, mBackground) {
+	Session::Session(Settings settings) : mSettings(std::move(settings)), mPlugins(MakeHooks()), mEngine(mSettings.helpers ? AudioEngine(MakeSources(), *mSettings.helpers) : AudioEngine(MakeSources())), mRecovery(mSettings.offline ? std::filesystem::path() : mSettings.dataFolder / "Recovery", mDocument, mRecorder, mPlugins, mBackground) {
 		if (!mSettings.offline)
 			mGuard.emplace(mSettings.dataFolder);
 		(void)mCatalog.Load(GetCatalogPath());
@@ -177,7 +177,9 @@ namespace daw {
 
 	std::function<Status()> Session::BeginSave(const std::filesystem::path& path) {
 		Capture();
-		return mDocument.BeginSave(path, edits::Freeze(mDocument.GetRef()));
+		Draft draft(mDocument.GetRef());
+		mRecorder.Insert(draft);
+		return mDocument.BeginSave(path, edits::Freeze(draft.Finish()));
 	}
 
 	Status Session::Save(const std::filesystem::path& path) {

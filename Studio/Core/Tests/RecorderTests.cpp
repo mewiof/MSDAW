@@ -246,6 +246,33 @@ namespace daw::test {
 		EXPECT_EQ(GetClip(2).GetMIDI()->length, 4.0);
 	}
 
+	TEST_F(RecorderTest, SaveTakesNotes) {
+		const std::filesystem::path path = rig.folder / "Song.msdaw";
+		ASSERT_TRUE(rig.session.Save(path));
+		Begin();
+		RunTo(1.0);
+		EXPECT_FALSE(rig.session.IsModified());
+		Press(60);
+		RunTo(2.0);
+		EXPECT_TRUE(rig.session.IsModified());
+		EXPECT_FALSE(rig.GetDocument().IsModified());
+		ASSERT_TRUE(rig.session.Save(path));
+		EXPECT_TRUE(rig.session.GetRecorder().IsRecording());
+		EXPECT_TRUE(rig.session.IsModified());
+		ProjectFile file;
+		ASSERT_TRUE(LoadProject(path, file));
+		ASSERT_EQ(file.project->tracks[0]->clips.size(), 1u);
+		EXPECT_EQ(file.project->sequences.back()->notes.size(), 1u);
+
+		Press(62);
+		RunTo(3.0);
+		rig.session.StopRecording();
+		EXPECT_TRUE(rig.session.IsModified());
+		EXPECT_EQ(GetNotes().size(), 2u);
+		ASSERT_TRUE(rig.session.Save(path));
+		EXPECT_FALSE(rig.session.IsModified());
+	}
+
 	TEST_F(RecorderTest, GroupsCantRecord) {
 		const TrackID group = rig.Apply([&](Draft& draft) { return edits::GroupTracks(draft, {track}); });
 		EXPECT_FALSE(rig.session.StartRecording(group));

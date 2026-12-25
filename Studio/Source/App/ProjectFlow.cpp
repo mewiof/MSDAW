@@ -43,7 +43,7 @@ namespace daw {
 			OfferRecovery();
 
 		const Document& document = mStudio.GetDocument();
-		std::string title = std::format("{}{} - MSDAW", document.GetName(), document.IsModified() ? "*" : "");
+		std::string title = std::format("{}{} - MSDAW", document.GetName(), mStudio.GetSession().IsModified() ? "*" : "");
 		if (title != mTitle && mStudio.GetWindow().IsValid()) {
 			mTitle = std::move(title);
 			mStudio.GetWindow()->SetTitle(mTitle);
@@ -55,7 +55,7 @@ namespace daw {
 			mStudio.GetSession().GetDisk().Run([] { return true; }, [this, next = std::move(next)](bool) { Ask(next); });
 			return;
 		}
-		if (!mStudio.GetDocument().IsModified()) {
+		if (!mStudio.GetSession().IsModified()) {
 			next();
 			return;
 		}

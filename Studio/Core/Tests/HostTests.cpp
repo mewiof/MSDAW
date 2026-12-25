@@ -278,6 +278,7 @@ namespace daw::test {
 		const std::optional<f64> value = rig.plugin->Parse(1, "25");
 		ASSERT_TRUE(value);
 		EXPECT_NEAR(*value, 0.25, 1e-6);
+		EXPECT_EQ(rig.plugin->GetValue(1), 0.5);
 		EXPECT_FALSE(rig.plugin->Parse(1, "loud"));
 		EXPECT_EQ(rig.plugin->Probe(0, 0.4), "40.0 %");
 		EXPECT_EQ(rig.plugin->GetValue(0), 1.0);

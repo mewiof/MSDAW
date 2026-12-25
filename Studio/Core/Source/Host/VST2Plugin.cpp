@@ -107,6 +107,17 @@ namespace daw {
 			explicit OpeningScope(VST2Plugin* plugin) { tOpening = plugin; }
 			~OpeningScope() { tOpening = nullptr; }
 		};
+
+		// values set by the host aren't edits
+		class SettingScope {
+		public:
+			explicit SettingScope(const VST2Plugin* plugin) : mBefore(std::exchange(tSetting, plugin)) {}
+			~SettingScope() { tSetting = mBefore; }
+			SettingScope(const SettingScope&) = delete;
+			SettingScope& operator=(const SettingScope&) = delete;
+		private:
+			const VST2Plugin* mBefore;
+		};
 	}
 
 	std::shared_ptr<PluginInstance> OpenVST2(const PluginRef& ref, f64 sampleRate, Status& status) {
@@ -231,9 +242,8 @@ namespace daw {
 	}
 
 	void VST2Plugin::Set(u32 index, f32 value) const {
-		tSetting = this;
+		const SettingScope scope(this);
 		mEffect->setParameter(mEffect, (i32)index, value);
-		tSetting = nullptr;
 	}
 
 	std::string VST2Plugin::Probe(u32 index, f64 value) {
@@ -247,9 +257,14 @@ namespace daw {
 	std::optional<f64> VST2Plugin::Parse(u32 index, const std::string& text) {
 		std::string copy = text;
 		copy.resize(std::max<usize>(copy.size() + 1, 64));
+		const SettingScope scope(this);
+		const f32 before = mEffect->getParameter(mEffect, (i32)index);
 		if (Call(vst2::EffectOpcode::ParseParameter, (i32)index, 0, copy.data()) != 1)
 			return std::nullopt;
-		return GetValue(index);
+		// the call also sets it
+		const f64 value = GetValue(index);
+		Set(index, before);
+		return value;
 	}
 
 	void VST2Plugin::SetValue(ParamKey key, f64 value) {

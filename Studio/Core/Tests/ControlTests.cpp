@@ -105,13 +105,7 @@ namespace daw::test {
 		stage.Render(1024);
 		ASSERT_EQ(stage.Get(device).changes.size(), 1u);
 		EXPECT_EQ(stage.Get(device).changes[0].value, 0.75);
-		RenderCommand command;
-		command.kind = RenderCommand::Kind::Applied;
-		command.device = device;
-		command.index = 2;
-		command.value = 0.125;
-		ASSERT_TRUE(stage.renderer.Send(command));
-		stage.Render(256);
+		stage.compiler.FindDevice(device)->applied.Set(2, 0.125);
 		stage.SetParam(device, 2, 0.125);
 		stage.Update();
 		stage.Render(1024);

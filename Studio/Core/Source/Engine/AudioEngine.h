@@ -78,6 +78,7 @@ namespace daw {
 		void Render(f32* left, f32* right, u32 frames);
 	private:
 		void Send(const RenderCommand& command);
+		void SendWaiting();
 		void SendTransport(RenderCommand::Kind kind, f64 beat);
 		void Compile();
 		void Prepare(f64 sampleRate, bool offline);
@@ -97,6 +98,7 @@ namespace daw {
 		f64 mSeconds = 0.0;
 		u32 mUpdates = 0;
 
+		std::deque<RenderCommand> mWaiting;
 		bool mPlaying = false;
 		f64 mBeat = 0.0;
 		u32 mGeneration = 0;

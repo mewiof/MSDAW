@@ -128,7 +128,6 @@ namespace daw {
 		for (u32 i = 0; i < mPlan->tracks.size(); ++i)
 			BuildTrack(i);
 		mPlan->latency = mLatencies[mPlan->output];
-		std::sort(mPlan->devices.begin(), mPlan->devices.end());
 		mPlan->waiting = std::vector<std::atomic<u32>>(mPlan->tracks.size());
 		mPlan->ready = std::vector<std::atomic<i32>>(mPlan->tracks.size());
 		return std::move(mPlan);
@@ -421,7 +420,6 @@ namespace daw {
 			DeviceNode& node = nodes.emplace_back();
 			node.device = device.get();
 			node.runtime = entry.runtime;
-			mPlan->devices.push_back({device->id, entry.runtime.get()});
 			const Sidechain* sidechain = device->GetSidechain();
 			const auto source = sidechain ? mIndices.find(sidechain->source) : mIndices.end();
 			if (source != mIndices.end()) {

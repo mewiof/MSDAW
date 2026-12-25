@@ -146,7 +146,6 @@ namespace daw {
 		std::vector<ControlSlot> slots;
 		std::vector<ControlStep> steps;
 		std::vector<ModulatorNode> modulators;
-		std::vector<std::pair<DeviceID, DeviceRuntime*>> devices;
 
 		bool looping = false;
 		f64 loopStart = 0.0;

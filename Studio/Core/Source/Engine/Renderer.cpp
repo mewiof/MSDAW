@@ -138,12 +138,6 @@ namespace daw {
 				for (TrackNode& node : mPlan->tracks)
 					mSequencer.ReleaseLive(*node.runtime, 0);
 				break;
-			case RenderCommand::Kind::Applied: {
-				const auto found = std::lower_bound(mPlan->devices.begin(), mPlan->devices.end(), command.device, [](const auto& entry, DeviceID id) { return entry.first < id; });
-				if (found != mPlan->devices.end() && found->first == command.device && command.index < found->second->applied.GetCount())
-					found->second->applied.Set(command.index, command.value);
-				break;
-			}
 			}
 		}
 	}

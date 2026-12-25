@@ -18,17 +18,13 @@ namespace daw {
 			Stop,
 			Seek,
 			Live,
-			ReleaseLive,
-			Applied
+			ReleaseLive
 		};
 		Kind kind = Kind::Stop;
 		u32 generation = 0;
 		f64 beat = 0.0;
 		TrackID track;
 		MIDIEvent event;
-		DeviceID device;
-		u32 index = 0;
-		f64 value = 0.0;
 	};
 
 	struct Jump {

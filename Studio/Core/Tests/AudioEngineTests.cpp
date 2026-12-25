@@ -253,6 +253,32 @@ namespace daw::test {
 		EXPECT_NE(desk.plugins[first]->Describe().find("1 other"), std::string::npos);
 	}
 
+	TEST(AudioEngine, FullQueueKeepsLaterCommands) {
+		Desk desk;
+		const TrackID keys = desk.song.AddTrack("Keys");
+		const DeviceID synth = desk.AddPlugin(keys, "Tone");
+		desk.song.Apply([&](Draft& draft) { edits::SetParam(draft, {synth, 0, {}}, 1.0); });
+		desk.Run(0.1);
+		for (const bool values : {false, true}) {
+			desk.engine.Play(2.0);
+			desk.engine.NoteOn(keys, 60, 100);
+			desk.Run(0.1);
+			EXPECT_EQ(desk.plugins[synth]->GetHeldCount(), 1u);
+			for (u32 i = 0; i < 3000; ++i) {
+				if (values)
+					desk.engine.SetApplied(synth, 0, i);
+				else
+					desk.engine.SendController(keys, {0, 0xB0, 1, (u8)(i % 128), -1});
+			}
+			desk.engine.NoteOff(60);
+			desk.engine.Stop(1.0);
+			desk.Run(0.2);
+			EXPECT_EQ(desk.plugins[synth]->GetHeldCount(), 0u) << values;
+			EXPECT_FALSE(desk.plugins[synth]->positions.back().playing) << values;
+			EXPECT_NEAR(desk.plugins[synth]->positions.back().beat, 1.0, 1e-6) << values;
+		}
+	}
+
 	TEST(AudioEngine, PreviewPlaysOverSong) {
 		Desk desk;
 		desk.AddClip("A", MakeSignal(96000, [](usize) { return 0.25; }));

@@ -40,6 +40,7 @@ namespace daw {
 
 	void AudioEngine::Update(const Ref<Project>& project, f64 seconds) {
 		mSeconds = seconds;
+		SendWaiting();
 		mRenderer.Collect();
 		mPreview.Collect();
 		if (mExporter)
@@ -62,8 +63,15 @@ namespace daw {
 	}
 
 	void AudioEngine::Send(const RenderCommand& command) {
-		if (!mExporter)
-			mRenderer.Send(command);
+		if (mExporter)
+			return;
+		mWaiting.push_back(command);
+		SendWaiting();
+	}
+
+	void AudioEngine::SendWaiting() {
+		while (!mWaiting.empty() && mRenderer.Send(mWaiting.front()))
+			mWaiting.pop_front();
 	}
 
 	void AudioEngine::SendTransport(RenderCommand::Kind kind, f64 beat) {
@@ -142,12 +150,9 @@ namespace daw {
 	}
 
 	void AudioEngine::SetApplied(DeviceID device, u32 index, f64 value) {
-		RenderCommand command;
-		command.kind = RenderCommand::Kind::Applied;
-		command.device = device;
-		command.index = index;
-		command.value = value;
-		Send(command);
+		DeviceRuntime* runtime = mCompiler.FindDevice(device);
+		if (runtime && index < runtime->applied.GetCount())
+			runtime->applied.Set(index, value);
 	}
 
 	void AudioEngine::NoteOn(TrackID track, u8 pitch, u8 velocity) {
@@ -208,6 +213,7 @@ namespace daw {
 		mPreview.Stop();
 		ClearOverrides();
 		Hold();
+		mWaiting.clear();
 		mRenderer.Clear();
 		mProject = nullptr;
 		mStale = true;
@@ -273,6 +279,7 @@ namespace daw {
 		mPreview.Stop();
 		Stop(mBeat);
 		Hold();
+		mWaiting.clear();
 		Prepare(settings.sampleRate > 0.0 ? settings.sampleRate : mSampleRate, true);
 		PlanOptions options;
 		options.offline = true;

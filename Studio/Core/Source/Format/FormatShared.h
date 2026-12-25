@@ -7,6 +7,8 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace daw::format {
@@ -14,7 +16,19 @@ namespace daw::format {
 	inline constexpr i64 kProjectVersion = 1;
 
 	std::string PortablePath(std::string_view path);
-	std::filesystem::path FindSample(const std::filesystem::path& folder, std::string_view relative, std::string_view absolute);
+
+	// asks the disk once per file (slow on a network drive)
+	class SampleFinder {
+	public:
+		explicit SampleFinder(std::filesystem::path folder) : mFolder(std::move(folder)) {}
+
+		const std::string& Find(const std::string& relative, const std::string& absolute);
+	private:
+		std::filesystem::path Search(const std::string& relative, const std::string& absolute) const;
+
+		std::filesystem::path mFolder;
+		std::unordered_map<std::string, std::string> mFound;
+	};
 
 	Note CleanNote(Note note);
 	void SortTrack(Track& track);

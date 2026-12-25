@@ -4,6 +4,7 @@
 #include "Devices/DeviceParams.h"
 #include "Edit/CurveEdits.h"
 #include "Edit/NoteEdits.h"
+#include "Format/FormatShared.h"
 #include "Format/LegacyNames.h"
 #include "Format/ProjectFile.h"
 
@@ -238,6 +239,20 @@ namespace daw::test {
 		EXPECT_NE(find::SequenceByID(*file.project, track.clips[0]->GetMIDI()->sequence), nullptr);
 		EXPECT_TRUE(track.curves.empty());
 		EXPECT_GE(file.warnings.size(), 3u);
+	}
+
+	TEST(ProjectFormat, LooksForSampleOnce) {
+		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "msdaw-finder-test";
+		std::filesystem::create_directories(folder);
+		ASSERT_TRUE(WriteFileAtomic(folder / "Kick.wav", "x"));
+		format::SampleFinder finder(folder);
+		EXPECT_EQ(TextPath(finder.Find("", "C:/Gone/Kick.wav")), folder / "Kick.wav");
+		EXPECT_EQ(finder.Find("", "C:/Gone/Snare.wav"), PathText("C:/Gone/Snare.wav"));
+		std::filesystem::rename(folder / "Kick.wav", folder / "Snare.wav");
+		EXPECT_EQ(TextPath(finder.Find("", "C:/Gone/Kick.wav")), folder / "Kick.wav");
+		EXPECT_EQ(finder.Find("", "C:/Gone/Snare.wav"), PathText("C:/Gone/Snare.wav"));
+		EXPECT_EQ(TextPath(finder.Find("Snare.wav", "C:/Gone/Snare.wav")), folder / "Snare.wav");
+		std::filesystem::remove_all(folder);
 	}
 
 	TEST(ProjectFormat, FindsSamplesAfterFolderMove) {

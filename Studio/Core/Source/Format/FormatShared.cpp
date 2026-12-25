@@ -15,17 +15,24 @@ namespace daw::format {
 		return text;
 	}
 
-	std::filesystem::path FindSample(const std::filesystem::path& folder, std::string_view relative, std::string_view absolute) {
+	const std::string& SampleFinder::Find(const std::string& relative, const std::string& absolute) {
+		const auto [found, isNew] = mFound.try_emplace(relative + '\n' + absolute);
+		if (isNew)
+			found->second = PathText(Search(relative, absolute));
+		return found->second;
+	}
+
+	std::filesystem::path SampleFinder::Search(const std::string& relative, const std::string& absolute) const {
 		const std::filesystem::path original = TextPath(absolute);
 		std::error_code error;
-		if (!folder.empty() && !relative.empty()) {
-			const std::filesystem::path near = (folder / TextPath(PortablePath(relative))).lexically_normal();
+		if (!mFolder.empty() && !relative.empty()) {
+			const std::filesystem::path near = (mFolder / TextPath(PortablePath(relative))).lexically_normal();
 			if (std::filesystem::is_regular_file(near, error))
 				return near;
 		}
-		if (std::filesystem::is_regular_file(original, error) || folder.empty())
+		if (std::filesystem::is_regular_file(original, error) || mFolder.empty())
 			return original;
-		const std::filesystem::path sibling = folder / original.filename();
+		const std::filesystem::path sibling = mFolder / original.filename();
 		return std::filesystem::is_regular_file(sibling, error) ? sibling : original;
 	}
 

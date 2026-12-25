@@ -74,7 +74,7 @@ namespace daw {
 
 	class LegacyReader {
 	public:
-		LegacyReader(std::string_view text, const std::filesystem::path& folder, ProjectFile& out) : mText(text), mFolder(folder), mOut(out) {}
+		LegacyReader(std::string_view text, const std::filesystem::path& folder, ProjectFile& out) : mText(text), mSamples(folder), mOut(out) {}
 
 		Status Run() {
 			Line line;
@@ -331,7 +331,7 @@ namespace daw {
 				else if (word == "NOTE")
 					ReadNote(line, notes);
 				else if (word == "PATH")
-					audio.path = PathText(format::FindSample(mFolder, "", line.Name()));
+					audio.path = mSamples.Find("", line.Name());
 				else if (word == "WARP")
 					audio.warp.enabled = line.Switch();
 				else if (word == "WARP_MODE")
@@ -667,7 +667,7 @@ namespace daw {
 
 		std::string_view mText;
 		usize mPosition = 0;
-		const std::filesystem::path& mFolder;
+		format::SampleFinder mSamples;
 		ProjectFile& mOut;
 		f64 mBPM = 120.0;
 		std::vector<LoadedTrack> mTracks;

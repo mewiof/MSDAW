@@ -12,7 +12,7 @@
 namespace daw {
 	class ProjectReader {
 	public:
-		ProjectReader(const std::filesystem::path& folder, ProjectFile& out) : mFolder(folder), mOut(out) {}
+		ProjectReader(const std::filesystem::path& folder, ProjectFile& out) : mSamples(folder), mOut(out) {}
 
 		void Run(const JSONValue& root) {
 			auto project = std::make_shared<Project>();
@@ -173,7 +173,7 @@ namespace daw {
 			clip->enabled = value["enabled"].AsBool(true);
 			if (value["file"].IsString()) {
 				AudioClip audio;
-				audio.path = PathText(format::FindSample(mFolder, value["relative"].AsString(), value["file"].AsString()));
+				audio.path = mSamples.Find(value["relative"].AsString(), value["file"].AsString());
 				audio.length = std::max(value["length"].AsNumber(), 0.0);
 				audio.offset = std::max(value["offset"].AsNumber(), 0.0);
 				audio.fileLength = std::max(value["fileLength"].AsNumber(), 0.0);
@@ -370,7 +370,7 @@ namespace daw {
 			}
 		}
 
-		const std::filesystem::path& mFolder;
+		format::SampleFinder mSamples;
 		ProjectFile& mOut;
 		u32 mModulators = 0;
 		std::unordered_map<u64, u64> mRenewed;

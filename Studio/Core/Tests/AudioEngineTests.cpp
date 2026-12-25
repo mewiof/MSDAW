@@ -563,6 +563,27 @@ namespace daw::test {
 		EXPECT_NEAR(GetPeak(desk.heard.left), 0.5, 0.01);
 	}
 
+	TEST(AudioEngine, KeysDontReachExport) {
+		Desk desk;
+		const TrackID keys = desk.song.AddTrack("Keys");
+		const DeviceID synth = desk.AddPlugin(keys, "Tone");
+		desk.engine.SetInputTrack(keys);
+		desk.Run(0.1);
+		Exporter::Settings settings;
+		settings.path = GetExportPath();
+		settings.end = 2.0;
+		desk.engine.PlayInput(MIDIEvent::NoteOn(0, 60, 100, -1));
+		desk.engine.StartExport(settings);
+		desk.engine.PlayInput(MIDIEvent::NoteOn(0, 64, 100, -1));
+		ASSERT_TRUE(FinishExport(desk.engine).ok);
+		EXPECT_EQ(GetPeak(ReadExport().left), 0.0);
+		desk.Run(0.1);
+		EXPECT_EQ(desk.plugins[synth]->GetHeldCount(), 0u);
+		desk.engine.PlayInput(MIDIEvent::NoteOn(0, 67, 100, -1));
+		desk.Run(0.1);
+		EXPECT_EQ(desk.plugins[synth]->GetHeldCount(), 1u);
+	}
+
 	TEST(AudioEngine, CanceledExportLeavesNoFile) {
 		std::filesystem::remove(GetExportPath());
 		Desk desk;

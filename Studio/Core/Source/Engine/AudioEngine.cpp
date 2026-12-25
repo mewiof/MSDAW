@@ -173,7 +173,8 @@ namespace daw {
 
 	void AudioEngine::PlayInput(const MIDIEvent& event) {
 		const std::lock_guard lock(mInputMutex);
-		(void)mRenderer.PlayInput(event);
+		if (!mHeld.load())
+			(void)mRenderer.PlayInput(event);
 	}
 
 	void AudioEngine::ReleaseNotes() {
@@ -198,7 +199,10 @@ namespace daw {
 		const bool heard = start - mAsked.load(std::memory_order_relaxed) < kGoneNanoseconds;
 		while (heard && !mIsQuiet.load(std::memory_order_acquire) && GetNanoseconds() - start < kQuietNanoseconds)
 			std::this_thread::sleep_for(std::chrono::milliseconds(1));
-		mHeld.store(true);
+		{
+			const std::lock_guard lock(mInputMutex);
+			mHeld.store(true);
+		}
 		while (mInside.load())
 			std::this_thread::yield();
 	}

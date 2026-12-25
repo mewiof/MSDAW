@@ -194,6 +194,8 @@ namespace daw {
 	void Renderer::Rest() {
 		RenderCommand command;
 		while (mCommands.Pop(command)) {}
+		MIDIEvent event;
+		while (mInput.Pop(event)) {}
 		Reset();
 		mPlaying = false;
 		mWasPlaying = false;

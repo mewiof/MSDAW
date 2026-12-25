@@ -91,7 +91,7 @@ Max 256 frames (voice block of the engine):
 
 Stop/seek/loop wrap release notes (tails ring out). Stop while stopped cuts all sound.
 
-`Hold` fades out the audio thread + locks it out until `Release` (new project, other sample rate, export). Works by the clock without a device (60 ms, or 200 ms without a callback).
+`Hold` fades out the audio thread + locks it out until `Release` (new project, other sample rate, export). MIDI input is dropped meanwhile. Works by the clock without a device (60 ms, or 200 ms without a callback).
 
 ### 4.3 Notes
 

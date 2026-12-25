@@ -191,6 +191,24 @@ namespace daw::test {
 		EXPECT_NEAR(out.left[4000], out.left[28000], 0.01f);
 	}
 
+	TEST(AutoSidechain, EarlyHitsDontJump) {
+		for (const u32 mode : {autosidechain::Duck, autosidechain::Free}) {
+			for (const f64 attack : {5.0, 150.0}) {
+				Rig rig("AutoSidechain");
+				rig.Set("Mode", mode);
+				rig.Set("Rate", 5);
+				rig.Set("Depth", -18.0);
+				rig.Set("Attack", attack);
+				rig.Set("Release", 600.0);
+				rig.Set("Curve", -0.5);
+				rig.play.playing = true;
+				const Stereo out = rig.Run(MakeSteady(48000), MakeKicks(48000, 6000, 1500));
+				EXPECT_LT(*std::min_element(out.left.begin(), out.left.end()), dsp::DbToGain(-15.0)) << mode;
+				EXPECT_LT(GetSteepest(out.left, 1000), 0.02) << mode << ", attack " << attack;
+			}
+		}
+	}
+
 	TEST(AutoSidechain, OnlyFreeModeWorksWithoutSource) {
 		Rig rig("AutoSidechain");
 		EXPECT_EQ(GetPeak(rig.Run(MakeSteady(4800)).left), 1.0);

@@ -19,17 +19,22 @@ namespace daw {
 			return (values[Attack] + values[Hold] + values[Release]) * 0.001;
 		}
 
-		f32 GetEnvelope(std::span<const f64> values, f64 seconds) {
+		f32 GetEnvelope(std::span<const f64> values, f64 seconds, f32 start) {
 			const f64 attack = values[Attack] * 0.001;
 			const f64 hold = values[Hold] * 0.001;
 			const f64 release = values[Release] * 0.001;
 			if (seconds < 0.0 || seconds >= attack + hold + release)
 				return 0.0f;
 			if (seconds < attack)
-				return (f32)curves::Shape(seconds / attack, (f32)values[Curve]);
+				return start + (1.0f - start) * (f32)curves::Shape(seconds / attack, (f32)values[Curve]);
 			if (seconds < attack + hold)
 				return 1.0f;
 			return 1.0f - (f32)curves::Shape((seconds - attack - hold) / release, (f32)values[Curve]);
+		}
+
+		// what the last cycle left (cycles shorter than the attack only ever rise)
+		f32 GetCycleStart(std::span<const f64> values, f64 cycleSeconds) {
+			return GetEnvelope(values, std::max(cycleSeconds, values[Attack] * 0.001));
 		}
 	}
 
@@ -54,6 +59,7 @@ namespace daw {
 		mArmed = true;
 		mRearmLeft = 0;
 		mPosition = -1.0;
+		mStart = 0.0f;
 		mPhase = -1.0f;
 		mPointLeft = 0;
 	}
@@ -90,6 +96,7 @@ namespace daw {
 	f32 AutoSidechainProcessor::Duck(f32 detectorDb) {
 		const f32 threshold = Get(autosidechain::Threshold);
 		if (mArmed && detectorDb > threshold) {
+			mStart = autosidechain::GetEnvelope(GetValues(), mPosition, mStart);
 			mPosition = 0.0;
 			mArmed = false;
 			mRearmLeft = (u32)(kRearmSeconds * GetRate());
@@ -103,7 +110,7 @@ namespace daw {
 			mPhase = -1.0f;
 			return 0.0f;
 		}
-		const f32 reduction = Get(autosidechain::Depth) * autosidechain::GetEnvelope(GetValues(), mPosition);
+		const f32 reduction = Get(autosidechain::Depth) * autosidechain::GetEnvelope(GetValues(), mPosition, mStart);
 		mPhase = (f32)(mPosition / mEnvelopeSeconds);
 		mPosition += 1.0 / GetRate();
 		if (mPosition >= mEnvelopeSeconds)
@@ -118,7 +125,7 @@ namespace daw {
 		const f64 cycle = autosidechain::kRateBeats[GetIndex(autosidechain::Rate)];
 		const f64 phase = dsp::Wrap(beat / cycle);
 		mPhase = (f32)phase;
-		return Get(autosidechain::Depth) * autosidechain::GetEnvelope(GetValues(), phase * cycle * 60.0 / play.bpm);
+		return Get(autosidechain::Depth) * autosidechain::GetEnvelope(GetValues(), phase * cycle * 60.0 / play.bpm, mStart);
 	}
 
 	void AutoSidechainProcessor::Record(f32 detectorDb, f32 reductionDb) {
@@ -149,6 +156,8 @@ namespace daw {
 		const f32 levelRelease = dsp::OnePoleStep(kLevelReleaseMs, GetRate());
 		const bool listen = mMonitor->listen.load(std::memory_order_relaxed);
 		const f64 beatsPerFrame = context.play.GetBeatsPerFrame();
+		if (mode == autosidechain::Free)
+			mStart = autosidechain::GetCycleStart(GetValues(), autosidechain::kRateBeats[GetIndex(autosidechain::Rate)] * 60.0 / context.play.bpm);
 		f32 detectorDb = kSilenceDb;
 		f32 appliedDb = 0.0f;
 		for (u32 i = begin; i < end; ++i) {

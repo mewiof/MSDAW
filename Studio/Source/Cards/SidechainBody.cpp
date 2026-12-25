@@ -146,6 +146,7 @@ namespace daw {
 		const std::vector<f64>& values = mBody.mValues;
 		const f64 depth = values[autosidechain::Depth];
 		const f64 span = GetSpan();
+		const f32 start = mBody.GetMode() == autosidechain::Free ? autosidechain::GetCycleStart(values, span) : 0.0f;
 		for (f64 db = 6.0; db < GetDbSpan(); db += 6.0)
 			painter.Horizontal(ToY(-db), 0.0f, width, theme::kGridSub);
 		const f64 bpm = mBody.mSession.GetControls().GetLive({mBody.mDocument.Get().master->id, (ParamKey)MixerParam::BPM, {}});
@@ -156,7 +157,7 @@ namespace daw {
 		std::vector<Vec2> points(count);
 		const f32 step = width / (f32)(count - 1);
 		for (usize i = 0; i < count; ++i) {
-			points[i] = Vec2((f32)i * step, ToY(depth * autosidechain::GetEnvelope(values, span * (f64)i / (f64)(count - 1))));
+			points[i] = Vec2((f32)i * step, ToY(depth * autosidechain::GetEnvelope(values, span * (f64)i / (f64)(count - 1), start)));
 			painter.Column(points[i].x - step / 2.0f, step, 0.0f, points[i].y, WithAlpha(theme::kAccent, 0.18f));
 		}
 		painter.Lines(points, 2.0f, theme::kAccent);
@@ -164,7 +165,7 @@ namespace daw {
 		if (const f32 phase = mBody.mMonitor ? mBody.mMonitor->phase.load(std::memory_order_relaxed) : -1.0f; phase >= 0.0f) {
 			const f64 seconds = phase * (mBody.GetMode() == autosidechain::Free ? span : autosidechain::GetEnvelopeSeconds(values));
 			painter.Vertical(ToX(seconds), 0.0f, height, WithAlpha(theme::kPlayhead, 0.75f));
-			painter.Disc(ToX(seconds), ToY(depth * autosidechain::GetEnvelope(values, seconds)), 3.0f, theme::kPlayhead);
+			painter.Disc(ToX(seconds), ToY(depth * autosidechain::GetEnvelope(values, seconds, start)), 3.0f, theme::kPlayhead);
 		}
 		const std::optional<Handle> under = mHeld ? mHeld : IsHovered() ? FindHandle(GetMouse()) : std::nullopt;
 		for (const Handle& handle : GetHandles()) {

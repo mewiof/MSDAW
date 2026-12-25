@@ -6,8 +6,9 @@
 
 namespace daw {
 	namespace autosidechain {
-		f32 GetEnvelope(std::span<const f64> values, f64 seconds);
+		f32 GetEnvelope(std::span<const f64> values, f64 seconds, f32 start = 0.0f);
 		f64 GetEnvelopeSeconds(std::span<const f64> values);
+		f32 GetCycleStart(std::span<const f64> values, f64 cycleSeconds);
 	}
 
 	class SidechainMonitor : public DeviceMonitor {
@@ -61,6 +62,7 @@ namespace daw {
 		bool mArmed = true;
 		u32 mRearmLeft = 0;
 		f64 mPosition = -1.0;
+		f32 mStart = 0.0f;
 		f32 mPhase = -1.0f;
 
 		u32 mPointLeft = 0;

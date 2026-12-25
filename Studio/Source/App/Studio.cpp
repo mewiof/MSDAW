@@ -401,7 +401,14 @@ namespace daw {
 	void Studio::DropFiles(std::vector<std::filesystem::path> files, Vec2 at) {
 		mDragItem = {};
 		mDragItem.files = std::move(files);
-		mKit.GetContext().DeliverDrop({}, at);
+		// no mouse events come while another app drags
+		InputEvent move;
+		move.type = InputEventType::MouseMove;
+		move.mousePosPx = {(i32)at.x, (i32)at.y};
+		mKit.GetContext().InjectInput(move);
+		mKit.Settle();
+		if (!mKit.GetContext().DeliverDrop({}, at))
+			Report(Status::Error("Can't drop that here"));
 	}
 
 	void Studio::Say(std::string text) {

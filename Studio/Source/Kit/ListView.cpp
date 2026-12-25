@@ -17,7 +17,7 @@ namespace daw {
 
 	void ListView::Reveal(usize row) {
 		const f32 top = (f32)row * mRowHeight;
-		mScroll = std::clamp(mScroll, top + mRowHeight - GetHeight(), top);
+		mScroll = std::clamp(mScroll, std::min(top + mRowHeight - GetHeight(), top), top);
 	}
 
 	void ListView::Draw(Painter& painter) {

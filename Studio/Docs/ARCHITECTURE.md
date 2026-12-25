@@ -186,6 +186,7 @@ VST2 (separate ABI declaration) + VST3 behind `PluginInstance` (parameters, stat
 - **Slow jobs** (opening, exporting, plugin windows) go through `Studio::SayThen`. The text is visible in this frame, the job runs before the next frame's input
 - Views refresh after each key that ran something (`Studio::onRefresh`). The next key can come in the same frame
 - Context menus open on the press (`Kit::SetRightPress`, toolkit's `onRightClick` comes with the release)
+- `Kit::Update` repeats the left release the engine drops (outside of the window, after another button was released during the press)
 - `StudioApp` applies cursor shapes + `KeepMouse` (the engine does it only for the editor's windows). It also lifts the background frame rate while a plugin window has the focus (the engine doesn't know those windows)
 - Controls use a `ValueSource` (a parameter or a number behind functions)
 - `TimeCanvas` = ruler/grid/zoom/scrolling/playhead of the arrangement + piano roll

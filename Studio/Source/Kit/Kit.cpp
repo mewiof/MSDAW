@@ -15,8 +15,18 @@ namespace daw {
 		mHint.Update();
 		mDrag.Update();
 		for (const InputEvent& event : Input::GetFrameEvents()) {
-			if (event.type == InputEventType::MouseDown && event.button == MouseButton::Right && !Input::IsMouseButtonDown(MouseButton::Left))
+			const bool left = event.button == MouseButton::Left;
+			if (event.type == InputEventType::MouseDown && left) {
+				mLosesRelease = false;
+			} else if (event.type == InputEventType::MouseDown && event.button == MouseButton::Right && !Input::IsMouseButtonDown(MouseButton::Left)) {
 				PressRight();
+			} else if (event.type == InputEventType::MouseUp && !left) {
+				mLosesRelease = true;
+			} else if (event.type == InputEventType::MouseUp && std::exchange(mLosesRelease, false)) {
+				// the engine drops it outside of the window if another button was released during the press
+				mContext.InjectInput(event);
+				Settle();
+			}
 		}
 	}
 

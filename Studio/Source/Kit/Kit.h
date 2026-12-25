@@ -69,6 +69,7 @@ namespace daw {
 		Hint mHint;
 		Drag mDrag{*this};
 		std::unordered_map<u64, std::function<void()>> mRightPresses;
+		bool mLosesRelease = false;
 	};
 
 	class IconButton {

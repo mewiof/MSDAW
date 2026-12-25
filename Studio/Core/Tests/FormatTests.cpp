@@ -351,7 +351,6 @@ namespace daw::test {
 		std::filesystem::remove_all(folder);
 	}
 
-
 	static constexpr const char* kLegacy = R"(PROJECT_BEGIN
 VERSION 8
 BPM 140
@@ -675,6 +674,69 @@ PROJECT_END
 		ASSERT_TRUE(ReadLegacyProject(unix, {}, a));
 		ASSERT_TRUE(ReadLegacyProject(windows, {}, b));
 		EXPECT_EQ(Normalize(WriteProject(*a.project, a.view, {})), Normalize(WriteProject(*b.project, b.view, {})));
+	}
+
+	TEST(LegacyFormat, CurvesFollowMovedDevices) {
+		const std::string text = R"(PROJECT_BEGIN
+TRACK_BEGIN
+ID 1
+NAME "Bus"
+GROUP 1
+PROCESSOR Rack
+CHAIN_BEGIN
+PROCESSOR VST
+VST_BEGIN
+PATH "C:\Synth.dll"
+VST_END
+PROCESSOR_END
+CHAIN_END
+PROCESSOR_END
+PROCESSOR Limiter
+PROCESSOR_END
+CLIP_BEGIN MIDI
+START 0
+DUR 4
+NOTE 60 100 0 1
+CLIP_END
+AUTO_BEGIN "Volume"
+PT 0 -6 0
+AUTO_END
+AUTO_BEGIN "Macro 1"
+PT 0 1000 0
+AUTO_END
+AUTO_BEGIN "Cutoff"
+PT 0 1000 0
+AUTO_END
+AUTO_BEGIN "Gain"
+PT 0 3 0
+AUTO_END
+TRACK_END
+PROJECT_END
+)";
+		ProjectFile file;
+		ASSERT_TRUE(ReadLegacyProject(text, {}, file));
+		const Track& group = *file.project->tracks[0];
+		const Track& moved = *group.children[0];
+		EXPECT_EQ(group.curves.size(), 1u);
+		EXPECT_EQ(group.devices[0]->curves.size(), 1u);
+		EXPECT_TRUE(group.unresolved.empty());
+		ASSERT_EQ(moved.devices[0]->curves.size(), 1u);
+		EXPECT_EQ(moved.devices[0]->curves[0]->points[0].value, kMacroMaximum);
+		ASSERT_EQ(moved.unresolved.size(), 1u);
+
+		const DeviceID synth = moved.devices[0]->GetRack()->chains[0]->devices[0]->id;
+		const std::vector<PluginParamName> params = {{3, "Cutoff"}};
+		Draft draft(file.project);
+		ResolveCurves(draft, moved.id, [&](DeviceID device) { return device == synth ? &params : nullptr; });
+		const Ref<Project> bound = draft.Finish();
+		EXPECT_EQ(find::DeviceByID(*bound, synth).device->curves.at(0)->points[0].value, 1.0);
+	}
+
+	TEST(LegacyFormat, LinesOfOtherDevicesAreIgnored) {
+		ProjectFile file;
+		ASSERT_TRUE(ReadLegacyProject("PROJECT_BEGIN\nTRACK_BEGIN\nPROCESSOR AutoSidechain\nEQ_OVERSAMPLE 1\nEQ_VIEW 1 1 1 1\nPROCESSOR_END\nTRACK_END\nPROJECT_END\n", {}, file));
+		const Device& device = *file.project->tracks[0]->devices[0];
+		EXPECT_EQ(device.values, MakeDevice("AutoSidechain")->values);
 	}
 
 	TEST(LegacyFormat, GroupClipsMoveToTrack) {

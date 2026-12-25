@@ -301,9 +301,23 @@ namespace daw {
 			if (notes && last != group.devices.rend()) {
 				content->devices.assign(group.devices.begin(), last.base());
 				group.devices.erase(group.devices.begin(), last.base());
+				MoveCurves(group, *content);
 			}
 			mOut.warnings.push_back(std::format("Clips of group \"{}\" moved to a new track inside it", group.name));
 			return content;
+		}
+
+		static void MoveCurves(Track& group, Track& content) {
+			const auto unknown = [](DeviceID) { return nullptr; };
+			std::vector<Ref<Curve>> staying;
+			for (const Ref<Curve>& curve : group.unresolved) {
+				const std::optional<ParamRef> here = FindParamByName(group, curve->name, unknown);
+				const std::optional<ParamRef> there = FindParamByName(content, curve->name, unknown);
+				// a name nobody has can be from a moved plugin
+				const bool stays = here && (here->owner == OwnerID(group.id) || !there);
+				(stays ? staying : content.unresolved).push_back(curve);
+			}
+			group.unresolved = std::move(staying);
 		}
 
 		void ReadClip(Line& line, Track& track, const GridSetting& grid) {
@@ -488,7 +502,8 @@ namespace daw {
 					for (const char* setting : {"band", "set", "analyzer", "range"})
 						view().Set(setting, line.Number());
 				} else if (word == "EQ_OVERSAMPLE") {
-					device.values[eqeight::Oversample] = line.Switch() ? 1.0 : 0.0;
+					if (const ParamSpec* spec = FindParam(type, "Oversample"))
+						device.values[spec->key] = line.Switch() ? 1.0 : 0.0;
 				} else if (word == "ANALYZER_VIEW") {
 					for (const char* setting : {"view", "channel", "trigger"})
 						view().Set(setting, line.Number());

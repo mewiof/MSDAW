@@ -110,7 +110,7 @@ A path has positions (`device.chain.device...` on a track, `chain.device...` in 
 
 - Automation is resolved by name (track fader 1st, then devices in chain order). A plugin that isn't loaded yet may own the curve -> such curves wait in `unresolved`
 - `Chain <id> Volume`/`Pan` go to the chain with that id
-- Clips of a group move to a new track inside it (with the devices they need)
+- Clips of a group move to a new track inside it (with the devices they need + their automation)
 - Bypass isn't saved (all devices are on)
 
 ## 3. MIDI files

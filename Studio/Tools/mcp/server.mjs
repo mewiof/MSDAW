@@ -11,13 +11,23 @@ function send(message) {
 	process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
 }
 
-function describeArgument({ type, description }) {
+function describeArgument({ type, description, fields }) {
 	const schema = {};
 	if (type)
 		schema.type = type;
 	if (description)
 		schema.description = description;
+	if (fields)
+		schema.items = describeObject(fields);
 	return schema;
+}
+
+function describeObject(fields) {
+	return {
+		type: "object",
+		properties: Object.fromEntries(fields.map((field) => [field.name, describeArgument(field)])),
+		required: fields.filter((field) => field.required).map((field) => field.name),
+	};
 }
 
 function describeTool(method) {
@@ -26,11 +36,7 @@ function describeTool(method) {
 	return {
 		name,
 		description: method.description,
-		inputSchema: {
-			type: "object",
-			properties: Object.fromEntries(method.arguments.map((argument) => [argument.name, describeArgument(argument)])),
-			required: method.arguments.filter((argument) => argument.required).map((argument) => argument.name),
-		},
+		inputSchema: describeObject(method.arguments),
 	};
 }
 

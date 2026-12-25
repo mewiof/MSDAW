@@ -667,6 +667,7 @@ namespace daw {
 			mDocument.CancelDrag();
 		mHand = Part::None;
 		mMoved = false;
+		mAfter = After::Nothing;
 		return true;
 	}
 

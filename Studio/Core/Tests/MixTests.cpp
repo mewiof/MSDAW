@@ -467,6 +467,29 @@ namespace daw::test {
 		EXPECT_EQ(stage.Get(synth).GetHeldCount(), 0u);
 	}
 
+	TEST(Mix, BurstsUseMoreThreads) {
+		const std::function<bool(const PlayState&)> kinds[] = {
+			[](const PlayState& play) { return play.clock / kBlockFrames % 64 == 0; },
+			[](const PlayState& play) { return play.jumped; },
+		};
+		for (usize kind = 0; kind < std::size(kinds); ++kind) {
+			Desk stage(3);
+			ThreadLog log;
+			for (u32 i = 0; i < 8; ++i) {
+				stage.Get(stage.AddPlugin(stage.song.AddTrack(), "Gain")).watch = [&](const PlayState& play) {
+					if (kinds[kind](play))
+						log.WorkFor(std::chrono::milliseconds(1));
+				};
+			}
+			stage.Update();
+			for (u32 i = 0; i < 10 && log.threads.size() < 2; ++i) {
+				stage.Play();
+				stage.Render(2048 * kBlockFrames);
+			}
+			EXPECT_GT(log.threads.size(), 1u) << "kind " << kind;
+		}
+	}
+
 	TEST(Mix, ThreadsDontChangeSamples) {
 		const auto play = [](u32 threads) {
 			Desk stage(threads);

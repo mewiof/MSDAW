@@ -117,7 +117,7 @@ Paths that meet (group/master inputs, rack chains, sidechains) are aligned to th
 
 ### 4.6 Threads
 
-Track = task with a dependency counter (children before groups, sidechain sources before listeners). The audio thread works too. The worker pool only wakes when the measured load is worth it.
+Track = task with a dependency counter (children before groups, sidechain sources before listeners). The audio thread works too. The worker pool only wakes at starts/jumps or if a recent block needed > 12% of its time (peak instead of average, warped clips compute in bursts). Warped tracks compute grains at different times (same samples).
 
 ### 4.7 Samples
 

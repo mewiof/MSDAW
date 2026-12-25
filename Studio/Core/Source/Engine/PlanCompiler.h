@@ -110,6 +110,7 @@ namespace daw {
 		std::unordered_map<DeviceID, std::shared_ptr<ModulatorRuntime>> mModulators;
 		std::unordered_map<ParamRef, ControlEntry, ParamRefHash> mControls;
 		std::unordered_map<ClipID, ProgramEntry> mPrograms;
+		u32 mStretches = 0;
 
 		std::shared_ptr<const TempoMap> mTempo;
 		f64 mTempoBPM = 0.0;

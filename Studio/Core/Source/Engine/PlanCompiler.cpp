@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace daw {
 	namespace {
@@ -322,8 +323,13 @@ namespace daw {
 			entry.runtime = std::make_shared<TrackRuntime>();
 		node.runtime = entry.runtime;
 		node.lane = BuildLane(track);
-		if (!entry.stretch && std::any_of(node.lane.begin(), node.lane.end(), [](const LaneClip& clip) { return clip.program->audio && clip.program->audio->stretched; }))
+		if (!entry.stretch && std::any_of(node.lane.begin(), node.lane.end(), [](const LaneClip& clip) { return clip.program->audio && clip.program->audio->stretched; })) {
 			entry.stretch = std::make_shared<StretchRuntime>();
+			// all tracks have the same grid, without different leads they'd work in the same block
+			const f64 lead = dsp::Wrap(mCompiler.mStretches++ * std::numbers::phi);
+			for (StretchRuntime::Voice& voice : entry.stretch->voices)
+				voice.stretcher.SetLead(lead);
+		}
 		node.stretch = entry.stretch;
 
 		Flow flow;

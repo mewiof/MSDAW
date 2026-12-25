@@ -117,16 +117,18 @@ namespace daw::dsp {
 	}
 
 	void Stretcher::Render(const StretchSource& source, const StretchSettings& settings, const SourceMap& map, i64 at, u32 frames, f32* left, f32* right) {
-		if (!mRunning || at != mNext || settings.method != mSettings.method || settings.readStep != mSettings.readStep)
+		const bool starts = !mRunning || at != mNext || settings.method != mSettings.method || settings.readStep != mSettings.readStep;
+		if (starts)
 			Start(source, settings, map, at);
 		mSettings.pitchRatio = settings.pitchRatio;
 		mSettings.formants = settings.formants;
 		mSettings.fade = settings.fade;
 		mSettings.reach = std::clamp(settings.reach, 0.0, (f64)kMaxReach - 2.0);
 		constexpr usize kMask = kRing - 1;
+		const f64 until = (f64)(at + frames) + (starts ? 0.0 : mLead * mHop);
 		for (;;) {
 			const bool ends = mSlice.hasEnd && mCenter >= mSlice.end;
-			if ((ends ? mSlice.end - kSliceFade : mCenter - mHalf) >= (f64)(at + frames))
+			if ((ends ? mSlice.end - kSliceFade : mCenter - mHalf) >= until)
 				break;
 			if (ends) {
 				mCenter = mSlice.end;

@@ -9,6 +9,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <memory>
 
 namespace daw {
@@ -56,6 +57,8 @@ namespace daw {
 		void Clear();
 		void StartOver(std::unique_ptr<RenderPlan> plan);
 	private:
+		using Clock = std::chrono::steady_clock;
+
 		struct Tick {
 			f64 beat = 0.0;
 			f64 bpm = 120.0;
@@ -91,6 +94,7 @@ namespace daw {
 		void FollowNotes(ModulatorNode& node, u32 until);
 
 		void RunTracks();
+		void ShareTracks();
 		void Work();
 		void RenderTrack(u32 index);
 		void RunDevices(std::vector<DeviceNode>& nodes, u32 track, f32* left, f32* right);
@@ -137,9 +141,12 @@ namespace daw {
 		std::array<Tick, kTicks> mTicks;
 		std::array<Stretch, 16> mStretches;
 		u32 mStretchCount = 0;
+		bool mStarts = false;
 
 		std::atomic<u32> mPushed{0};
 		std::atomic<u32> mTaken{0};
+		std::atomic<Clock::rep> mWork{0};
+		f32 mBusiest = 0.0f;
 		WorkerPool mPool;
 		std::unique_ptr<WorkerPool> mExportPool;
 	};

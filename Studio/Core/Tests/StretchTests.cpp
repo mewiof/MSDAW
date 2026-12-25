@@ -27,10 +27,11 @@ namespace daw::test {
 		return settings;
 	}
 
-	static Stereo RunStretch(const Stereo& in, const StretchSettings& settings, const Line& map, usize frames, std::span<const u32> onsets = {}, bool reversed = false) {
+	static Stereo RunStretch(const Stereo& in, const StretchSettings& settings, const Line& map, usize frames, std::span<const u32> onsets = {}, bool reversed = false, f64 lead = 0.0) {
 		const auto kernel = dsp::SincKernel::Get(settings.readStep);
 		const dsp::StretchSource source = {in.left.data(), in.right.data(), in.GetFrames(), reversed, kernel.get(), onsets};
 		dsp::Stretcher stretcher;
+		stretcher.SetLead(lead);
 		Stereo out(frames);
 		for (usize at = 0, size = 256; at < frames; at += size, size = size == 256 ? 100 : 256) {
 			size = std::min(size, frames - at);
@@ -159,6 +160,23 @@ namespace daw::test {
 					lowest = std::min(lowest, GetPeak({out.left.begin() + at, out.left.begin() + at + 240}));
 				EXPECT_GT(lowest, 0.05) << (int)method << " " << pitch;
 			}
+		}
+	}
+
+	TEST(Stretch, LeadDoesntChangeSamples) {
+		const Stereo in = MakeHits(48000 * 3);
+		const std::vector<u32> onsets = FindOnsets(in.left.data(), in.right.data(), in.GetFrames(), 48000);
+		for (const auto method : kMethods) {
+			StretchSettings settings = MakeSettings(method, 1.3);
+			settings.grainFrames = 20000.0;
+			settings.overlap = 2;
+			Line map;
+			map.speed = 0.8;
+			const Stereo late = RunStretch(in, settings, map, 96000, onsets);
+			const Stereo early = RunStretch(in, settings, map, 96000, onsets, false, 0.99);
+			EXPECT_GT(GetPeak(late.left), 0.1) << (int)method;
+			EXPECT_EQ(late.left, early.left) << (int)method;
+			EXPECT_EQ(late.right, early.right) << (int)method;
 		}
 	}
 

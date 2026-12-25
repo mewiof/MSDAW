@@ -52,6 +52,7 @@ namespace daw::dsp {
 
 		void Render(const StretchSource& source, const StretchSettings& settings, const SourceMap& map, i64 at, u32 frames, f32* left, f32* right);
 		void Restart() { mRunning = false; }
+		void SetLead(f64 hops) { mLead = hops; }
 	private:
 		static constexpr usize kRing = 1 << 15;
 		static constexpr usize kLargestTransform = 8192;
@@ -82,6 +83,7 @@ namespace daw::dsp {
 		FFT& GetTransform(usize size);
 
 		bool mRunning = false;
+		f64 mLead = 0.0;
 		StretchSettings mSettings;
 		i64 mNext = 0;
 		f64 mCenter = 0.0;

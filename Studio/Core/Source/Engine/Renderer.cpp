@@ -5,13 +5,13 @@
 #include <immintrin.h>
 
 #include <algorithm>
-#include <chrono>
 #include <utility>
 
 namespace daw {
 	namespace {
 		constexpr u32 kSwitchFrames = 240;
 		constexpr f32 kBusy = 0.12f;
+		constexpr f32 kBusyFall = 0.995f;
 	}
 
 	Renderer::Renderer(u32 threads) : mPool(threads) {
@@ -144,7 +144,7 @@ namespace daw {
 
 	void Renderer::Render(f32* left, f32* right) {
 		const FlushDenormals guard;
-		const auto start = std::chrono::steady_clock::now();
+		const Clock::time_point start = Clock::now();
 		if (mHasUnsent)
 			mHasUnsent = !mJumps.Push(mUnsent);
 		if (mPlan) {
@@ -171,7 +171,7 @@ namespace daw {
 		mPublishedClock.store(mClock, std::memory_order_release);
 		if (mPlan->offline)
 			return;
-		const f64 seconds = std::chrono::duration<f64>(std::chrono::steady_clock::now() - start).count();
+		const f64 seconds = std::chrono::duration<f64>(Clock::now() - start).count();
 		const f32 load = mLoad.load(std::memory_order_relaxed);
 		mLoad.store(load + ((f32)(seconds * mPlan->sampleRate / kBlockFrames) - load) * 0.05f, std::memory_order_relaxed);
 	}
@@ -287,9 +287,11 @@ namespace daw {
 	}
 
 	void Renderer::SwitchTracks() {
+		mStarts = false;
 		for (TrackNode& node : mPlan->tracks) {
 			TrackRuntime& track = *node.runtime;
 			track.woke = track.asleep && node.renders;
+			mStarts |= track.woke;
 			if (track.woke) {
 				track.asleep = false;
 			} else if (!track.asleep && !node.renders && !track.fader.gate.IsMoving() && track.fader.gate.GetValue() == 0.0f) {
@@ -311,6 +313,7 @@ namespace daw {
 		stretch.played = mWasPlaying;
 		stretch.cut = mPlayedUntil;
 		if (stretch.turned) {
+			mStarts = true;
 			mTimeline.Add({mClock + at, mFrame, mPlaying, mPlaying});
 			Announce(at);
 		}
@@ -425,12 +428,23 @@ namespace daw {
 
 	void Renderer::RunTracks() {
 		const u32 count = (u32)mPlan->tracks.size();
-		const bool busy = mPlan->offline || mLoad.load(std::memory_order_relaxed) > kBusy;
+		// warped clips read ahead: all of them at a start, later in bursts that an average misses
+		const bool busy = mPlan->offline || mStarts || mBusiest > kBusy;
 		if (!busy || mPool.GetThreadCount() == 0 || count < 3) {
+			const Clock::time_point start = Clock::now();
 			for (u32 i = 0; i < count; ++i)
 				RenderTrack(i);
-			return;
+			mWork.store((Clock::now() - start).count(), std::memory_order_relaxed);
+		} else {
+			ShareTracks();
 		}
+		const f64 seconds = std::chrono::duration<f64>(Clock::duration(mWork.load(std::memory_order_relaxed))).count();
+		mBusiest = std::max((f32)(seconds * mPlan->sampleRate / kBlockFrames), mBusiest * kBusyFall);
+	}
+
+	void Renderer::ShareTracks() {
+		const u32 count = (u32)mPlan->tracks.size();
+		mWork.store(0, std::memory_order_relaxed);
 		mPushed.store(0, std::memory_order_relaxed);
 		mTaken.store(0, std::memory_order_relaxed);
 		for (u32 i = 0; i < count; ++i) {
@@ -453,7 +467,9 @@ namespace daw {
 			i32 index = -1;
 			while ((index = mPlan->ready[number].load(std::memory_order_acquire)) < 0)
 				_mm_pause();
+			const Clock::time_point start = Clock::now();
 			RenderTrack((u32)index);
+			mWork.fetch_add((Clock::now() - start).count(), std::memory_order_relaxed);
 			for (const u32 dependent : mPlan->tracks[index].dependents) {
 				if (mPlan->waiting[dependent].fetch_sub(1, std::memory_order_acq_rel) == 1)
 					mPlan->ready[mPushed.fetch_add(1, std::memory_order_relaxed)].store((i32)dependent, std::memory_order_release);

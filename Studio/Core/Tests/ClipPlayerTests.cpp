@@ -272,6 +272,66 @@ namespace daw::test {
 		EXPECT_LT(GetSteepest(all), 0.02);
 	}
 
+	TEST(ClipPlayer, FluctuationChangesWhilePlaying) {
+		const auto play = [](f32 fluctuation) {
+			Tape stage;
+			stage.SetSample(MakeNoise(480000));
+			const ClipID clip = stage.song.AddAudio(stage.track, 0.0, 0.0, 10.0);
+			EditAudio(stage, clip, [](AudioClip& audio) {
+				Warp(audio, WarpMode::Texture, 100.0);
+				audio.warp.fluctuation = 0.0f;
+			});
+			stage.Update();
+			stage.Play();
+			stage.Render(kBeat);
+			EditAudio(stage, clip, [&](AudioClip& audio) { audio.warp.fluctuation = fluctuation; });
+			stage.Update();
+			stage.Render(kBeat);
+			return stage.Render(kBeat);
+		};
+		EXPECT_NE(play(0.0f).left, play(1.0f).left);
+	}
+
+	TEST(ClipPlayer, FormantsIgnoreSampleRate) {
+		const auto getLevels = [](f64 rate) {
+			Tape stage;
+			stage.compiler.SetSampleRate(rate);
+			stage.SetSample(MakeSignal(192000, [](usize i) {
+				f64 sum = 0.0;
+				for (u32 harmonic = 1; harmonic <= 40; ++harmonic) {
+					const f64 hertz = 150.0 * harmonic;
+					sum += 0.1 * std::exp(-std::pow((hertz - 1200.0) / 400.0, 2.0)) * std::sin(dsp::kTau * hertz * (f64)i / 48000.0 + harmonic);
+				}
+				return sum;
+			}));
+			const ClipID clip = stage.song.AddAudio(stage.track, 0.0, 0.0, 4.0, 4.0);
+			EditAudio(stage, clip, [](AudioClip& audio) {
+				Warp(audio, WarpMode::ComplexPro, 120.0);
+				audio.semitones = 12.0;
+				audio.warp.formants = 1.0f;
+				audio.warp.grainMs = 80.0f;
+			});
+			stage.Update();
+			stage.Play();
+			const Stereo out = stage.Render((usize)(2.0 * rate));
+			std::vector<f64> levels;
+			for (const f64 hertz : {600.0, 1200.0, 1800.0, 2400.0}) {
+				f64 real = 0.0;
+				f64 imaginary = 0.0;
+				for (usize i = (usize)rate; i < (usize)(2.0 * rate); ++i) {
+					real += out.left[i] * std::cos(dsp::kTau * hertz * (f64)i / rate);
+					imaginary += out.left[i] * std::sin(dsp::kTau * hertz * (f64)i / rate);
+				}
+				levels.push_back(dsp::GainToDb(std::hypot(real, imaginary) / rate));
+			}
+			return levels;
+		};
+		const std::vector<f64> usual = getLevels(48000.0);
+		const std::vector<f64> twice = getLevels(96000.0);
+		for (usize i = 0; i < usual.size(); ++i)
+			EXPECT_NEAR(twice[i], usual[i], 1.5) << i;
+	}
+
 	TEST(ClipPlayer, EditsElsewhereDontChangeSamples) {
 		const auto play = [](bool edit) {
 			Tape stage;

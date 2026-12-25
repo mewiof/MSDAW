@@ -65,6 +65,7 @@ namespace daw {
 			const Warp& warp = audio.warp;
 			const f64 perMs = sampleRate * 0.001;
 			dsp::StretchSettings settings;
+			settings.sampleRate = sampleRate;
 			settings.pitchRatio = audio.GetPitchRatio();
 			settings.readStep = fileRate / sampleRate * settings.pitchRatio;
 			settings.grainFrames = warp.grainMs * perMs;

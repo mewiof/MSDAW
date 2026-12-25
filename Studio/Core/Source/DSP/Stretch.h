@@ -43,6 +43,7 @@ namespace daw::dsp {
 		f64 readStep = 1.0;
 		f64 pitchRatio = 1.0;
 		f64 formants = 0.0;
+		f64 sampleRate = 48000.0;
 	};
 
 	class Stretcher {

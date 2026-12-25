@@ -84,7 +84,6 @@ namespace daw::dsp {
 		} else {
 			mSettings.grainFrames = std::clamp(settings.grainFrames, 256.0, (f64)kLongestGrain - 2.0);
 		}
-		mSettings.reach = std::clamp(settings.reach, 0.0, (f64)kMaxReach - 2.0);
 		mHop = mSettings.grainFrames / mSettings.overlap;
 		mHalf = mSettings.grainFrames * 0.5;
 		const f64 position = map.GetPosition((f64)at + kSliceLead) + 1.0;
@@ -123,6 +122,7 @@ namespace daw::dsp {
 		mSettings.pitchRatio = settings.pitchRatio;
 		mSettings.formants = settings.formants;
 		mSettings.fade = settings.fade;
+		mSettings.reach = std::clamp(settings.reach, 0.0, (f64)kMaxReach - 2.0);
 		constexpr usize kMask = kRing - 1;
 		for (;;) {
 			const bool ends = mSlice.hasEnd && mCenter >= mSlice.end;
@@ -310,7 +310,7 @@ namespace daw::dsp {
 	}
 
 	void Stretcher::ShapeFormants(usize half, f32* const spectrum[4]) {
-		const f64 binHz = 48000.0 / (f64)(half * 2);
+		const f64 binHz = mSettings.sampleRate / (f64)(half * 2);
 		const usize width = std::max<usize>((usize)(kEnvelopeWidth / binHz), 2);
 		mEnvelope[0] = 0.0;
 		for (usize bin = 0; bin <= half; ++bin)

@@ -237,6 +237,19 @@ namespace daw::test {
 		EXPECT_EQ(Describe(song, c), "1-5");
 	}
 
+	TEST(ClipEdits, FileLengthsFollowFiles) {
+		Lanes song;
+		const ClipID clip = song.AddAudio(song.a, 0.0, 1.0, 1.0, 0.0);
+		song.AddMIDI(song.b, 0.0, 4.0);
+		const Ref<Project> before = song.project;
+		song.Apply([&](Draft& draft) { SetFileLengths(draft, {{"C:/other.wav", 3.0}, {"C:/test.wav", 0.0}}); });
+		EXPECT_EQ(song.project, before);
+		song.Apply([&](Draft& draft) { SetFileLengths(draft, {{"C:/test.wav", 4.0}}); });
+		EXPECT_EQ(song.GetClip(clip).GetAudio()->fileLength, 4.0);
+		song.Apply([&](Draft& draft) { ReverseClips(draft, {clip}); });
+		EXPECT_EQ(song.GetClip(clip).GetAudio()->offset, 2.0);
+	}
+
 	TEST(ClipEdits, ClipLongerThanFileCropsEvenly) {
 		Lanes song;
 		const ClipID clip = song.AddAudio(song.a, 0.0, 0.0, 4.0, 2.0);

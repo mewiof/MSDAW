@@ -4,6 +4,7 @@
 
 #include <functional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace daw::edits {
@@ -51,6 +52,9 @@ namespace daw::edits {
 	void KeepInRange(AudioClip& audio);
 	void EditAudioClips(Draft& draft, const ClipIDs& ids, const std::function<void(AudioClip&, const Clip&)>& edit);
 	void SetWarpEnabled(Draft& draft, const ClipIDs& ids, bool enabled);
+
+	using FileLengths = std::unordered_map<std::string, f64>;
+	void SetFileLengths(Draft& draft, const FileLengths& seconds);
 
 	std::vector<TrackID> GetLanes(const Project& project);
 	f64 GetContentEnd(const Project& project);

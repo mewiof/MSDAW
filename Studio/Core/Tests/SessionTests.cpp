@@ -358,6 +358,38 @@ namespace daw::test {
 			EXPECT_EQ(clip->GetAudio()->path, PathText(there));
 	}
 
+	TEST(SessionTest, ReplacedFilesGetTheirLength) {
+		SessionRig rig;
+		const TrackID track = rig.AddTrack();
+		const std::filesystem::path small = rig.MakeFile("Short.wav", 1.0);
+		const std::filesystem::path large = rig.MakeFile("Long.wav", 4.0);
+		const ClipID clip = rig.AddFile(track, 0.0, small, 1.0);
+		const auto getLength = [&] { return find::ClipByID(rig.Get(), clip).clip->GetAudio()->fileLength; };
+		rig.Settle();
+		rig.session.RelinkFiles({{PathText(small), large}});
+		EXPECT_EQ(getLength(), 0.0);
+		rig.Settle();
+		EXPECT_EQ(getLength(), 4.0);
+		rig.GetDocument().Undo();
+		EXPECT_EQ(getLength(), 1.0);
+		rig.session.RelinkFiles({{PathText(small), large}});
+		EXPECT_EQ(getLength(), 4.0);
+	}
+
+	TEST(SessionTest, LegacyClipsGetFileLength) {
+		SessionRig rig;
+		const std::filesystem::path file = rig.MakeFile("Loop.wav", 4.0);
+		ASSERT_TRUE(WriteFileAtomic(rig.folder / "Old.msdaw", std::format("PROJECT_BEGIN\nBPM 120\nTRACK_BEGIN\nID 1\nCLIP_BEGIN AUDIO\nSTART 0\nDUR 2\nOFFSET 1\nPATH \"{}\"\nCLIP_END\nTRACK_END\nPROJECT_END\n", PathText(file))));
+		std::vector<std::string> warnings;
+		ASSERT_TRUE(rig.session.Open(rig.folder / "Old.msdaw", warnings));
+		rig.Settle();
+		EXPECT_FALSE(rig.session.IsModified());
+		const ClipID clip = rig.Get().tracks[0]->clips[0]->id;
+		EXPECT_EQ(find::ClipByID(rig.Get(), clip).clip->GetAudio()->fileLength, 4.0);
+		rig.Apply([&](Draft& draft) { edits::ReverseClips(draft, {clip}); });
+		EXPECT_NEAR(find::ClipByID(rig.Get(), clip).clip->GetAudio()->offset, 2.5, kClose);
+	}
+
 	TEST(SessionTest, FilePlaysOnceLoaded) {
 		SessionRig rig;
 		rig.AddFile(rig.AddTrack(), 0.0, rig.MakeFile("Tone.wav", 2.0), 2.0);

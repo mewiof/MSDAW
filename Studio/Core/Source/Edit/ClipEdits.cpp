@@ -442,6 +442,26 @@ namespace daw::edits {
 		});
 	}
 
+	void SetFileLengths(Draft& draft, const FileLengths& seconds) {
+		ClipSet changed;
+		find::ForEachTrack(draft.Get().tracks, [&](const Track& track, u32) {
+			for (const Ref<Clip>& clip : track.clips) {
+				const AudioClip* audio = clip->GetAudio();
+				const auto file = audio ? seconds.find(audio->path) : seconds.end();
+				if (file != seconds.end() && file->second != audio->fileLength)
+					changed.insert(clip->id);
+			}
+		});
+		for (const TrackID track : FindTracks(draft.Get(), changed)) {
+			for (Ref<Clip>& clip : draft.EditTrack(track)->clips) {
+				if (changed.contains(clip->id)) {
+					AudioClip& audio = *Draft::Own(clip).GetAudio();
+					audio.fileLength = seconds.at(audio.path);
+				}
+			}
+		}
+	}
+
 	void ReverseClips(Draft& draft, const ClipIDs& ids) {
 		EditAudioClips(draft, ids, [](AudioClip& audio, const Clip&) {
 			if (audio.fileLength > 0.0)

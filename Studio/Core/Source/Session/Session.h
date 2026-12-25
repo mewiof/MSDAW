@@ -117,6 +117,7 @@ namespace daw {
 		std::filesystem::path GetCatalogPath() const { return mSettings.dataFolder / "Plugins.json"; }
 		std::filesystem::path MakeRenderPath(const std::string& name) const;
 		void ShowValues();
+		void UpdateFileLengths();
 		void FinishExport();
 		std::function<Status()> BeginSave(const std::filesystem::path& path);
 		void WaitForSaves();

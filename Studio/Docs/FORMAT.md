@@ -50,7 +50,7 @@ Common: `name`, `start` (beat), `enabled`, `grid` (`[numerator, denominator, aut
 - **Notes:** `sequence` (id), `length`, `offset` in beats. Clips with the same sequence are linked. Note = `[start, duration, pitch, velocity]` (beats from the start of the sequence)
 - **Audio:** `file` (absolute), `relative` (from the project's folder with `/`, tried 1st), `length`, `offset`, `fileLength` in **seconds of the file, in play order**, `reversed`, `gain` (dB), `semitones`, `cents`, `fadeIn`, `fadeOut` (beats), `warp` (`enabled`, `mode` 0 Beats, 1 Tones, 2 Texture, 3 Re-Pitch, 4 Complex, 5 Complex Pro, `bpm`, `envelope`, `grainMs`, `fluctuation`, `formants`)
 
-A missing sample is searched by name in the project's folder.
+A missing sample is searched by name in the project's folder. `fileLength` is updated once the file is read (0 = not known yet).
 
 ### Device
 

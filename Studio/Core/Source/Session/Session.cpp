@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <format>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace daw {
@@ -70,6 +71,7 @@ namespace daw {
 		mDisk.Pump();
 		if (mSamples.GetRevision() != mSampleRevision) {
 			mSampleRevision = mSamples.GetRevision();
+			UpdateFileLengths();
 			mEngine.Refresh();
 		}
 		mImport.Update();
@@ -125,6 +127,20 @@ namespace daw {
 			show(*mDocument.Get().master);
 		}
 		runtime.VisitDriven([&](const ParamRef& param, f64 value) { mPlugins.Show({param.owner.value}, param.key, value); });
+	}
+
+	void Session::UpdateFileLengths() {
+		std::unordered_map<std::string, f64> lengths;
+		for (const std::string& file : GetFiles(mDocument.Get())) {
+			const SampleStore::Entry& entry = mSamples.Request(file);
+			if (entry.state == SampleStore::State::Ready)
+				lengths[file] = entry.sample->GetSeconds();
+		}
+		const auto edit = [&](Draft& draft) { edits::SetFileLengths(draft, lengths); };
+		Draft draft(mDocument.GetRef());
+		edit(draft);
+		if (draft.Finish() != mDocument.GetRef())
+			mDocument.Rewrite(edit);
 	}
 
 	void Session::OnOpened() {
@@ -269,8 +285,12 @@ namespace daw {
 						changes.emplace_back(clip->id, PathText(file->to));
 				}
 			});
-			for (const auto& [clip, path] : changes)
-				draft.EditClip(clip)->GetAudio()->path = path;
+			for (const auto& [clip, path] : changes) {
+				const SampleStore::Entry& entry = mSamples.Request(path);
+				AudioClip& audio = *draft.EditClip(clip)->GetAudio();
+				audio.path = path;
+				audio.fileLength = entry.state == SampleStore::State::Ready ? entry.sample->GetSeconds() : 0.0;
+			}
 		});
 	}
 

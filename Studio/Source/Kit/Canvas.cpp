@@ -1,17 +1,32 @@
 #include "Kit/Canvas.h"
 
+#include <cmath>
+
 namespace daw {
+	static constexpr f32 kClickReach = 4.0f;
+
 	Canvas::Canvas(Kit& kit, ElementHandle parent, std::string_view classes) : mCanvasKit(kit) {
 		mElement = kit.Box(parent, classes);
 		ui::ElementEvents& events = kit.GetContext().Events(mElement);
-		events.onMouseDown = [this] { OnPress(GetMouse()); };
-		events.onPressDrag = [this](Vec2 screen) { OnDrag(ToCanvas(screen)); };
+		events.onMouseDown = [this] {
+			mPressed = mCanvasKit.GetContext().GetPointerPosition();
+			mMoved = false;
+			OnPress(GetMouse());
+		};
+		events.onPressDrag = [this](Vec2 screen) {
+			mMoved |= std::hypot(screen.x - mPressed.x, screen.y - mPressed.y) > kClickReach * mCanvasKit.GetScale();
+			OnDrag(ToCanvas(screen));
+		};
 		events.onPressEnd = [this] {
 			if (mClaim)
 				mCanvasKit.GetContext().ReleasePointer(std::exchange(mClaim, 0));
 			OnRelease();
 		};
-		events.onDoubleClick = [this] { OnDoubleClick(GetMouse()); };
+		events.onDoubleClick = [this] {
+			// not if the 2nd press became a drag
+			if (!mMoved)
+				OnDoubleClick(GetMouse());
+		};
 		kit.SetRightPress(mElement, [this] { OnRightClick(GetMouse()); });
 		events.onMiddleDrag = [this](Vec2 pixels) { OnPan(pixels / mCanvasKit.GetScale()); };
 		events.onWheel = [this](Vec2 notches) { return OnWheel(notches, GetMouse()); };

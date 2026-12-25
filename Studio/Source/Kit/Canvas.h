@@ -45,5 +45,7 @@ namespace daw {
 		ElementHandle mElement;
 		SystemCursor mCursor = SystemCursor::Arrow;
 		u32 mClaim = 0;
+		Vec2 mPressed;
+		bool mMoved = false;
 	};
 }

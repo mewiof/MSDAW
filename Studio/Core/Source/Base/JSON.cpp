@@ -193,14 +193,18 @@ namespace daw {
 					u32 code = 0;
 					if (!ParseHex(code))
 						return false;
+					const usize next = mPosition;
+					u32 low = 0;
 					if (code >= 0xD800 && code < 0xDC00 && mText.substr(mPosition, 2) == "\\u") {
 						mPosition += 2;
-						u32 low = 0;
 						if (!ParseHex(low))
 							return false;
-						code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
 					}
-					AppendUTF8(out, code);
+					if (low >= 0xDC00 && low < 0xE000)
+						code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
+					else
+						mPosition = next;
+					AppendUTF8(out, code >= 0xD800 && code < 0xE000 ? 0xFFFD : code);
 					break;
 				}
 				default:

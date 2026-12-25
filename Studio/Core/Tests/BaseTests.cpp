@@ -75,6 +75,21 @@ namespace daw {
 		EXPECT_EQ(value.AsString(), "\xC3\xA9\xE2\x82\xAC\xF0\x9F\x98\x80");
 	}
 
+	TEST(JSON, HalvesOfPairsBecomeQuestionMarks) {
+		const std::string unknown = "\xEF\xBF\xBD";
+		const std::pair<const char*, std::string> cases[] = {
+			{"\"a\\ud83d\"", "a" + unknown},
+			{"\"\\ud83db\"", unknown + "b"},
+			{"\"\\ude00\\ud83d\"", unknown + unknown},
+			{"\"\\ud83d\\u0041\"", unknown + "A"},
+			{"\"\\ud83d\\ud83d\\ude00\"", unknown + "\xF0\x9F\x98\x80"}};
+		for (const auto& [text, expected] : cases) {
+			JSONValue value;
+			ASSERT_TRUE(JSONValue::Parse(text, value)) << text;
+			EXPECT_EQ(value.AsString(), expected) << text;
+		}
+	}
+
 	TEST(JSON, NonFiniteNumbersBecomeZero) {
 		JSONWriter writer;
 		writer.BeginArray(true).Value(std::numeric_limits<f64>::quiet_NaN()).Value(std::numeric_limits<f32>::infinity()).EndArray();

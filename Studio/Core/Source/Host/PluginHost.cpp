@@ -26,12 +26,6 @@ namespace daw {
 			find::ForEachTrack(project.tracks, [&](const Track& track, u32) { visitTrack(track); });
 			visitTrack(*project.master);
 		}
-
-		void CaptureInto(PluginInstance& instance, PluginStateCell& cell) {
-			PluginState state = instance.SaveState();
-			if (!state.data.empty() || !state.controller.empty())
-				cell.latest = std::make_shared<const PluginState>(std::move(state));
-		}
 	}
 
 	PluginHost::~PluginHost() {
@@ -45,19 +39,16 @@ namespace daw {
 		ForEachPlugin(project, [&](const Device& device, const Plugin& plugin) {
 			Slot& slot = mSlots[device.id];
 			slot.present = true;
-			if (slot.instance) {
-				if (slot.cell != plugin.state) {
-					CaptureInto(*slot.instance, *slot.cell);
-					if (plugin.state->latest)
-						slot.instance->LoadState(*plugin.state->latest);
-					std::fill(slot.shown.begin(), slot.shown.end(), std::numeric_limits<f64>::quiet_NaN());
-				}
-			} else if (slot.state != State::Waiting && slot.ref != plugin.ref) {
+			const bool replaced = slot.instance && slot.cell != plugin.state;
+			if (replaced)
+				Capture(slot);
+			else if (!slot.instance && slot.ref != plugin.ref)
 				slot.state = State::Waiting;
-			}
 			slot.cell = plugin.state;
 			slot.ref = plugin.ref;
 			slot.listens = (bool)plugin.sidechain.source;
+			if (replaced)
+				Restore(slot);
 			if (slot.instance)
 				slot.instance->UseSidechain(slot.listens);
 			if (slot.state == State::Waiting)
@@ -69,14 +60,28 @@ namespace daw {
 		}
 	}
 
+	void PluginHost::Capture(const Slot& slot) {
+		if (!slot.instance || slot.refused)
+			return;
+		PluginState state = slot.instance->SaveState();
+		if (!state.data.empty() || !state.controller.empty())
+			slot.cell->latest = std::make_shared<const PluginState>(std::move(state));
+	}
+
+	void PluginHost::Restore(Slot& slot) {
+		const Status status = slot.cell->latest ? slot.instance->LoadState(*slot.cell->latest) : Status();
+		slot.refused = !status;
+		slot.error = status.message;
+		slot.shown.assign(slot.instance->GetParamCount(), std::numeric_limits<f64>::quiet_NaN());
+	}
+
 	void PluginHost::Park(Slot& slot) {
 		if (slot.left > 0.0)
 			return;
 		slot.left = std::max(mSeconds, std::numeric_limits<f64>::min());
-		if (!slot.instance)
-			return;
-		slot.instance->CloseEditor();
-		CaptureInto(*slot.instance, *slot.cell);
+		if (slot.instance)
+			slot.instance->CloseEditor();
+		Capture(slot);
 	}
 
 	void PluginHost::DropParked() {
@@ -148,6 +153,8 @@ namespace daw {
 			const u32 index = slot.instance->FindParam(event.key);
 			if (event.kind == PluginEvent::Kind::Edit && index < slot.shown.size())
 				slot.shown[index] = event.value;
+			if (event.kind == PluginEvent::Kind::Edit || event.kind == PluginEvent::Kind::Values || event.kind == PluginEvent::Kind::Touched)
+				slot.refused = false;
 		}
 
 		if (const u32 blocks = slot.instance->GetBlockCount(); blocks != slot.blocks) {
@@ -189,6 +196,7 @@ namespace daw {
 		if (!slot.instance)
 			return;
 		slot.state = State::Running;
+		slot.refused = !status;
 		slot.instance->UseSidechain(slot.listens);
 		slot.shown.assign(slot.instance->GetParamCount(), std::numeric_limits<f64>::quiet_NaN());
 		slot.blocks = 0;
@@ -292,8 +300,9 @@ namespace daw {
 
 	void PluginHost::Capture(const Device& device) {
 		const Slot* slot = FindSlot(device.id);
-		if (slot && slot->instance && device.GetPlugin())
-			CaptureInto(*slot->instance, *device.GetPlugin()->state);
+		// a state replaced since the last update isn't loaded yet
+		if (slot && device.GetPlugin() && slot->cell == device.GetPlugin()->state)
+			Capture(*slot);
 	}
 
 	void PluginHost::Clear() {

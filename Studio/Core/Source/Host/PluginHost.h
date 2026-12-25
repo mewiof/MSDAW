@@ -67,6 +67,8 @@ namespace daw {
 			PluginRef ref;
 			std::shared_ptr<PluginStateCell> cell;
 			std::shared_ptr<PluginInstance> instance;
+			// couldn't read its state, a capture would replace it with defaults
+			bool refused = false;
 			bool listens = false;
 			std::vector<f64> shown;
 			bool present = false;
@@ -77,6 +79,8 @@ namespace daw {
 		};
 
 		void Follow(const Project& project);
+		static void Capture(const Slot& slot);
+		static void Restore(Slot& slot);
 		void Park(Slot& slot);
 		void DropParked();
 		void Load(DeviceID device, Slot& slot);

@@ -221,6 +221,46 @@ namespace daw::test {
 		EXPECT_EQ(PluginExports(MakeRef(VST2("TestVST2"))).log->instances, 1);
 	}
 
+	TEST(PluginHostTest, CaptureLeavesNewState) {
+		HostSong stage;
+		const DeviceID device = stage.Add(stage.song.AddTrack(), VST2("TestVST2"));
+		stage.Settle();
+		auto state = std::make_shared<PluginState>();
+		state->data.resize(4 * sizeof(f32));
+		stage.song.Apply([&](Draft& draft) { draft.EditDevice(device)->GetPlugin()->state = std::make_shared<PluginStateCell>(PluginStateCell{state}); });
+		stage.host.Capture(*stage.song.project);
+		EXPECT_EQ(stage.song.GetDevice(device).GetPlugin()->state->latest, state);
+		stage.Update();
+		EXPECT_EQ(stage.host.Find(device)->GetValue(0), 0.0);
+	}
+
+	HIDDEN_TEST(PluginHostTest, RefusedStateStays) {
+		HostSong stage;
+		auto device = std::make_shared<Device>(*MakePluginDevice(MakeRef("TestVST3.vst3")));
+		auto state = std::make_shared<PluginState>();
+		state->data.resize(24);
+		device->GetPlugin()->state->latest = state;
+		const DeviceID id = stage.Insert(stage.song.AddTrack(), device);
+		stage.Settle();
+		EXPECT_EQ(stage.host.GetState(id), PluginHost::State::Running);
+		EXPECT_FALSE(stage.host.GetError(id).empty());
+		const PluginStateCell& cell = *stage.song.GetDevice(id).GetPlugin()->state;
+		stage.host.Capture(*stage.song.project);
+		EXPECT_EQ(cell.latest, state);
+		const Ref<Project> before = stage.song.project;
+		stage.Remove(id);
+		stage.Update();
+		EXPECT_EQ(cell.latest, state);
+
+		stage.song.project = before;
+		stage.Update();
+		ASSERT_TRUE(stage.host.Find(id)->OpenEditor({}));
+		PluginExports(MakeRef("TestVST3.vst3")).act(TestPluginAct::Edit, 1, 0.25);
+		stage.Update();
+		stage.host.Capture(*stage.song.project);
+		EXPECT_NE(cell.latest, state);
+	}
+
 	TEST(PluginHostTest, SidechainFollowsSource) {
 		HostSong stage;
 		const TrackID kick = stage.song.AddTrack("Kick");

@@ -7,6 +7,7 @@
 
 #include <functional>
 #include <string_view>
+#include <unordered_map>
 
 namespace daw {
 	using ui::ElementHandle;
@@ -36,6 +37,8 @@ namespace daw {
 		ElementHandle Field(ElementHandle parent, std::string_view text, std::function<void(std::string_view)> onCommit, std::string_view classes = {});
 		ElementHandle Scroller(ElementHandle parent, std::string_view classes = "fill");
 
+		// empty = none
+		void SetRightPress(ElementHandle element, std::function<void()> onPress);
 		void Remove(ElementHandle& element);
 		void Clear(ElementHandle element) { mContext.ClearChildren(element); }
 
@@ -58,11 +61,14 @@ namespace daw {
 		ui::Rect GetBox(ElementHandle element) const;
 		Vec2 GetUnder(ElementHandle element) const;
 	private:
+		void PressRight();
+
 		ui::Context& mContext;
 		TextCache mTexts;
 		Icons mIcons;
 		Hint mHint;
 		Drag mDrag{*this};
+		std::unordered_map<u64, std::function<void()>> mRightPresses;
 	};
 
 	class IconButton {

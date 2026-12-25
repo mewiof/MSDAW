@@ -12,7 +12,7 @@ namespace daw {
 			OnRelease();
 		};
 		events.onDoubleClick = [this] { OnDoubleClick(GetMouse()); };
-		events.onRightClick = [this] { OnRightClick(GetMouse()); };
+		kit.SetRightPress(mElement, [this] { OnRightClick(GetMouse()); });
 		events.onMiddleDrag = [this](Vec2 pixels) { OnPan(pixels / mCanvasKit.GetScale()); };
 		events.onWheel = [this](Vec2 notches) { return OnWheel(notches, GetMouse()); };
 		events.customDraw = [this](ui::Context& context, ElementHandle self, ui::PaintScope& scope) {
@@ -28,6 +28,7 @@ namespace daw {
 	}
 
 	Canvas::~Canvas() {
+		mCanvasKit.SetRightPress(mElement, {});
 		if (!mCanvasKit.IsLive() || !mCanvasKit.GetContext().IsAlive(mElement))
 			return;
 		if (mClaim)

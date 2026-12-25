@@ -1,6 +1,11 @@
 #include "Kit/Kit.h"
 
 namespace daw {
+	// an index can be used again before its old owner is gone
+	static u64 GetKey(ElementHandle element) {
+		return (u64)element.generation << 32 | element.index;
+	}
+
 	Kit::Kit(ui::Context& context) : mContext(context), mTexts(context), mHint(context) {
 		theme::Install(context);
 	}
@@ -9,6 +14,24 @@ namespace daw {
 		mTexts.Update();
 		mHint.Update();
 		mDrag.Update();
+		for (const InputEvent& event : Input::GetFrameEvents()) {
+			if (event.type == InputEventType::MouseDown && event.button == MouseButton::Right && !Input::IsMouseButtonDown(MouseButton::Left))
+				PressRight();
+		}
+	}
+
+	void Kit::PressRight() {
+		// toolkit's onRightClick comes with the release (too late for a menu)
+		const auto pressed = mRightPresses.find(GetKey(mContext.HitTest(mContext.GetPointerPosition())));
+		if (pressed != mRightPresses.end())
+			std::function<void()>(pressed->second)();
+	}
+
+	void Kit::SetRightPress(ElementHandle element, std::function<void()> onPress) {
+		if (onPress)
+			mRightPresses[GetKey(element)] = std::move(onPress);
+		else
+			mRightPresses.erase(GetKey(element));
 	}
 
 	ElementHandle Kit::Box(ElementHandle parent, std::string_view classes) {

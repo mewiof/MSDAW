@@ -145,8 +145,10 @@ namespace daw {
 				mBegan = mStudio.GetSeconds();
 			const f64 passed = mStudio.GetSeconds() - mBegan;
 			std::string left = std::format("{:.0f} %", progress * 100.0f);
-			if (progress > 0.02f && passed > 1.0)
-				left += std::format(", {} left", grid::FormatTime(std::ceil(passed / progress * (1.0f - progress))).substr(0, 4));
+			if (progress > 0.02f && passed > 1.0) {
+				const std::string time = grid::FormatTime(std::ceil(passed / progress * (1.0f - progress)));
+				left += std::format(", {} left", time.substr(0, time.find('.')));
+			}
 			mKit.SetText(mLeft, left);
 		}
 		if (const std::optional<Session::ExportResult> result = mSession.TakeExportResult()) {

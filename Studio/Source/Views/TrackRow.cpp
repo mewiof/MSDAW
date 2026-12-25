@@ -33,12 +33,14 @@ namespace daw {
 		if (!mMaster) {
 			mMute = button(Icon::Speaker, "Mute", theme::kAccent, [this] {
 				const Track* track = find::TrackByID(mDocument.Get(), mTrack);
-				mDocument.Apply(track->mixer.mute ? "Unmute" : "Mute", [&](Draft& draft) { edits::SetMute(draft, GetTargets(), !track->mixer.mute); });
+				if (track)
+					mDocument.Apply(track->mixer.mute ? "Unmute" : "Mute", [&, on = !track->mixer.mute](Draft& draft) { edits::SetMute(draft, GetTargets(), on); });
 			});
 			mSolo = button(Icon::Headphones, "Solo (Ctrl to add to other solos)", theme::kSolo, [this] {
 				const Track* track = find::TrackByID(mDocument.Get(), mTrack);
 				const bool adds = HasFlag(GetMods(), KeyMod::Ctrl);
-				mDocument.Apply(track->mixer.solo ? "End Solo" : "Solo", [&](Draft& draft) { edits::SetSolo(draft, GetTargets(), !track->mixer.solo, !adds); });
+				if (track)
+					mDocument.Apply(track->mixer.solo ? "End Solo" : "Solo", [&, on = !track->mixer.solo](Draft& draft) { edits::SetSolo(draft, GetTargets(), on, !adds); });
 			});
 			mClose = button(Icon::Close, "Delete track", theme::kDanger, [this] {
 				mStudio.Later(mLife, [this] {

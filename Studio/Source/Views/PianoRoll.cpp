@@ -919,6 +919,8 @@ namespace daw {
 		switch (command) {
 		case Command::Cut:
 		case Command::Copy:
+			if (!sequence)
+				break;
 			mWorkspace.copiedNotes = edits::CopyNotes(*sequence, notes);
 			if (command == Command::Cut)
 				mDocument.Apply("Cut Notes", [&](Draft& draft) { edits::DeleteNotes(draft, layer.sequence, notes); });

@@ -600,9 +600,9 @@ namespace daw {
 			mToBeat = grid::Snap(ToBeat(at.x), step);
 			const f64 from = grid::Snap(mFromBeat, step);
 			std::vector<ClipID> clips = mBefore;
-			for (const ClipID clip : from != mToBeat ? screen::FindClips(mDocument.Get(), mSpace.GetLanes(), mFromTrack, mToTrack, from, mToBeat) : std::vector<ClipID>()) {
-				if (std::ranges::find(clips, clip) == clips.end())
-					clips.push_back(clip);
+			if (from != mToBeat) {
+				const std::vector<ClipID> found = screen::FindClips(mDocument.Get(), mSpace.GetLanes(), mFromTrack, mToTrack, from, mToBeat);
+				clips.insert(clips.end(), found.begin(), found.end());
 			}
 			mWorkspace.clips.Set(std::move(clips));
 			mWorkspace.notes.Clear();

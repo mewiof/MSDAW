@@ -173,10 +173,14 @@ namespace daw {
 		const std::filesystem::path chosen = mChosen ? mRows[*mChosen].path : std::filesystem::path();
 		mRows = mBrowser.GetRows();
 		mChosen.reset();
-		const auto isThere = [&](const std::filesystem::path& path) { return std::ranges::find(mRows, path, &FileBrowser::Row::path) != mRows.end(); };
 		if (const auto at = std::ranges::find(mRows, chosen, &FileBrowser::Row::path); !chosen.empty() && at != mRows.end())
 			mChosen = (usize)(at - mRows.begin());
-		std::erase_if(mPicked, [&](const std::filesystem::path& path) { return !isThere(path); });
+		std::set<std::filesystem::path> picked;
+		for (const FileBrowser::Row& row : mRows) {
+			if (IsPicked(row))
+				picked.insert(row.path);
+		}
+		mPicked = std::move(picked);
 	}
 
 	std::string FileList::GetHint() const {
@@ -244,15 +248,13 @@ namespace daw {
 		if (HasFlag(mods, KeyMod::Shift) && before) {
 			mPicked.clear();
 			for (usize i = std::min(*before, row); i <= std::max(*before, row) && i < mRows.size(); ++i)
-				mPicked.push_back(mRows[i].path);
+				mPicked.insert(mRows[i].path);
 			mWorkspace.area = Area::Library;
 			return;
 		}
 		if (HasFlag(mods, KeyMod::Ctrl)) {
-			if (IsPicked(mRows[row]))
-				std::erase(mPicked, mRows[row].path);
-			else
-				mPicked.push_back(mRows[row].path);
+			if (mPicked.erase(mRows[row].path) == 0)
+				mPicked.insert(mRows[row].path);
 		} else if (!IsPicked(mRows[row])) {
 			mPicked = {mRows[row].path};
 		}

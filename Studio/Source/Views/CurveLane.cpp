@@ -234,7 +234,7 @@ namespace daw {
 			const f64 to = std::max(mFromBeat, mMarqueeBeat) + curves::kBeatEpsilon;
 			std::vector<PointID> ids = mBefore;
 			for (const CurvePoint& point : GetPoints(mStrip.param)) {
-				if (mFromBeat != mMarqueeBeat && point.beat >= from && point.beat <= to && std::ranges::find(ids, point.id) == ids.end())
+				if (mFromBeat != mMarqueeBeat && point.beat >= from && point.beat <= to)
 					ids.push_back(point.id);
 			}
 			mWorkspace.SelectPoints(mStrip.param, std::move(ids));

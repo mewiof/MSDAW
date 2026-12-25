@@ -769,7 +769,7 @@ namespace daw {
 		edits::NoteIDs notes = mBefore;
 		if (const Sequence* sequence = GetSequence()) {
 			for (const Note& note : sequence->notes) {
-				if (note.start < to && note.GetEnd() > from && note.pitch >= std::min(mFromPitch, mToPitch) && note.pitch <= std::max(mFromPitch, mToPitch) && std::ranges::find(mBefore, note.id) == mBefore.end())
+				if (note.start < to && note.GetEnd() > from && note.pitch >= std::min(mFromPitch, mToPitch) && note.pitch <= std::max(mFromPitch, mToPitch))
 					notes.push_back(note.id);
 			}
 		}

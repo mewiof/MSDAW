@@ -7,6 +7,7 @@
 
 #include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -108,7 +109,7 @@ namespace daw {
 		bool OnDragOver(Vec2 at) override;
 		void OnDrop(Vec2 at) override;
 	private:
-		bool IsPicked(const FileBrowser::Row& row) const { return std::ranges::find(mPicked, row.path) != mPicked.end(); }
+		bool IsPicked(const FileBrowser::Row& row) const { return mPicked.contains(row.path); }
 		std::vector<std::filesystem::path> GetPicked(usize row) const;
 		void Import(std::vector<std::filesystem::path> files);
 		void AddRoot(const std::filesystem::path& path);
@@ -118,7 +119,7 @@ namespace daw {
 		FileBrowser mBrowser{mSession.GetBackground()};
 		std::vector<FileBrowser::Row> mRows;
 		u32 mRevision = (u32)-1;
-		std::vector<std::filesystem::path> mPicked;
+		std::set<std::filesystem::path> mPicked;
 		FileDialog mDialog;
 	};
 }

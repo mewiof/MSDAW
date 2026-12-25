@@ -638,6 +638,56 @@ namespace daw::test {
 		EXPECT_EQ(rig.DescribePluginEvents(), "params, touched");
 	}
 
+	TEST(VST3HostTest, NewNamesDontTouchAudio) {
+		HostRig rig("TestVST3.vst3");
+		rig.Run(1);
+		rig.forgotten = 0;
+		rig.plugin->SetValue(1000, 0.5);
+		rig.Do(TestPluginAct::Rename);
+		rig.plugin->Update();
+		EXPECT_FLOAT_EQ(rig.Run(1).left[0], 0.25f);
+		EXPECT_EQ(rig.forgotten, 0u);
+	}
+
+	TEST(VST3HostTest, ValuesFollowTheirParameter) {
+		HostRig rig("TestVST3.vst3");
+		rig.Run(1);
+		rig.plugin->SetValue(1003, 0.75);
+		rig.Do(TestPluginAct::Edit, 1, 0.25);
+		rig.Do(TestPluginAct::Shuffle);
+		rig.plugin->Update();
+		rig.Run(1);
+		EXPECT_EQ(rig.DescribeValues(), "1003=0.75 @256");
+		const std::vector<PluginEvent> events = rig.plugin->TakeEvents();
+		ASSERT_FALSE(events.empty());
+		EXPECT_EQ(events[0].key, 1001u);
+		EXPECT_EQ(events[0].value, 0.25);
+	}
+
+	TEST(VST3HostTest, ChangesParametersDuringEdits) {
+		HostRig rig("TestVST3.vst3");
+		std::atomic<bool> stop{false};
+		std::thread other([&] {
+			while (!stop.load()) {
+				rig.Do(TestPluginAct::Edit, 1, 0.25);
+				rig.Do(TestPluginAct::Edit, 2, 0.75);
+			}
+		});
+		u32 edits = 0;
+		u32 wrong = 0;
+		for (u32 i = 0; i < 2000 || edits == 0; ++i) {
+			rig.Do(TestPluginAct::Shuffle);
+			rig.plugin->Update();
+			for (const PluginEvent& event : rig.plugin->TakeEvents()) {
+				edits += event.kind == PluginEvent::Kind::Edit;
+				wrong += event.kind == PluginEvent::Kind::Edit && event.value != (event.key == 1001 ? 0.25 : 0.75);
+			}
+		}
+		stop = true;
+		other.join();
+		EXPECT_EQ(wrong, 0u);
+	}
+
 	TEST(VST3HostTest, WindowResizesBothWays) {
 		RunHidden([&] {
 			HostRig rig("TestVST3.vst3");

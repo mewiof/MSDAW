@@ -129,7 +129,7 @@ namespace daw::test {
 			for (const PluginEvent& event : plugin->TakeEvents()) {
 				text += std::format("{}{}", text.empty() ? "" : ", ", kNames[(usize)event.kind]);
 				if (event.kind >= PluginEvent::Kind::Begin && event.kind <= PluginEvent::Kind::End)
-					text += std::format(" {}", event.index);
+					text += std::format(" {}", plugin->FindParam(event.key));
 				if (event.kind == PluginEvent::Kind::Edit)
 					text += std::format("={:.2f}", event.value);
 			}

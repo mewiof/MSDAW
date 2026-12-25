@@ -69,22 +69,43 @@ namespace daw {
 		mCut = true;
 	}
 
-	u32 PluginInstance::FindParam(ParamKey key) const {
-		const auto found = std::lower_bound(mKeys.begin(), mKeys.end(), key, [](const auto& entry, ParamKey wanted) { return entry.first < wanted; });
-		return found != mKeys.end() && found->first == key ? found->second : (u32)mParams.size();
+	PluginInstance::Table::Table(const std::vector<PluginParam>& params) {
+		for (u32 i = 0; i < params.size(); ++i) {
+			keys.push_back(params[i].key);
+			indexes.push_back({params[i].key, i});
+		}
+		std::sort(indexes.begin(), indexes.end());
+		reported.Resize((u32)params.size());
 	}
 
-	void PluginInstance::SetParams(std::vector<PluginParam> params) {
-		const bool same = std::equal(params.begin(), params.end(), mParams.begin(), mParams.end(), [](const PluginParam& a, const PluginParam& b) { return a.key == b.key; });
-		if (!same)
+	u32 PluginInstance::Table::Find(ParamKey key) const {
+		const auto found = std::ranges::lower_bound(indexes, key, {}, &std::pair<ParamKey, u32>::first);
+		return found != indexes.end() && found->first == key ? found->second : (u32)indexes.size();
+	}
+
+	u32 PluginInstance::FindParam(ParamKey key) const {
+		return mOwnTable->Find(key);
+	}
+
+	bool PluginInstance::SetParams(std::vector<PluginParam> params) {
+		if (params == mParams)
+			return false;
+		mParams.swap(params);
+		if (std::ranges::equal(params, mParams, {}, &PluginParam::key, &PluginParam::key))
+			return true;
+		auto table = std::make_unique<Table>(mParams);
+		{
+			const Claim claim(*this);
+			mOwnTable.swap(table);
+			mTable.store(mOwnTable.get(), std::memory_order_seq_cst);
 			++mRevision;
-		mParams = std::move(params);
-		mKeys.clear();
-		for (u32 i = 0; i < mParams.size(); ++i)
-			mKeys.push_back({mParams[i].key, i});
-		std::sort(mKeys.begin(), mKeys.end());
-		mReported.Resize((u32)mParams.size());
-		mForgot.store(true, std::memory_order_release);
+			mForgot.store(true, std::memory_order_release);
+			OnNewKeys(params);
+		}
+		while (mReporting.load(std::memory_order_seq_cst) > 0)
+			std::this_thread::yield();
+		table->reported.Take([&](u32 index, f64 value) { Report(PluginEvent::Kind::Edit, table->keys[index], value); });
+		return true;
 	}
 
 	Status PluginInstance::LoadState(const PluginState& state) {
@@ -120,16 +141,20 @@ namespace daw {
 			SetUp(mSampleRate, mOffline);
 	}
 
-	void PluginInstance::ReportEdit(u32 index, f64 value) {
+	void PluginInstance::ReportEdit(ParamKey key, f64 value) {
 		value = std::clamp(value, 0.0, 1.0);
-		if (IsPluginThread())
-			Report(PluginEvent::Kind::Edit, index, value);
-		else
-			mReported.Set(index, value);
+		if (IsPluginThread()) {
+			Report(PluginEvent::Kind::Edit, key, value);
+			return;
+		}
+		mReporting.fetch_add(1, std::memory_order_seq_cst);
+		Table& table = *mTable.load(std::memory_order_seq_cst);
+		table.reported.Set(table.Find(key), value);
+		mReporting.fetch_sub(1, std::memory_order_release);
 	}
 
 	void PluginInstance::Update() {
-		mReported.Take([&](u32 index, f64 value) { Report(PluginEvent::Kind::Edit, index, value); });
+		mOwnTable->reported.Take([&](u32 index, f64 value) { Report(PluginEvent::Kind::Edit, GetKey(index), value); });
 		OnUpdate();
 	}
 

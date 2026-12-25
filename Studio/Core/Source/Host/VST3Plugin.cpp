@@ -89,13 +89,14 @@ namespace daw {
 		protected:
 			Status ApplyState(const PluginState& state) override;
 			void Restart() override;
+			void OnNewKeys(const std::vector<PluginParam>& before) override;
 			void OnUpdate() override;
 			Status AttachEditor(const EditorOptions& options) override;
 			void DetachEditor() override;
 			EditorClient& GetEditorClient() override { return *this; }
 			void Run(ProcessContext& context) override;
 		private:
-			void ReadParams();
+			bool ReadParams();
 			void ReadControllers();
 			void ReadBuses();
 			void Stop();
@@ -150,7 +151,7 @@ namespace daw {
 			vst3::ParameterChanges mAnswers;
 			vst3::EventList mEvents{MIDIList::kCapacity + HeldNotes::kCapacity};
 			vst3::EventList mMade{MIDIList::kCapacity};
-			std::vector<u32> mControlled;
+			std::array<std::atomic<u32>, kChannels * kControllers> mControlled;
 			f64 mBeat = 0.0;
 			f64 mBeatsPerFrame = 0.0;
 		};
@@ -244,7 +245,7 @@ namespace daw {
 		mComponent->terminate();
 	}
 
-	void VST3Plugin::ReadParams() {
+	bool VST3Plugin::ReadParams() {
 		std::vector<PluginParam> params;
 		std::map<vst::UnitID, std::string> units;
 		if (const auto info = sdk::U::cast<vst::IUnitInfo>(mController.get())) {
@@ -277,23 +278,31 @@ namespace daw {
 			param.preset = (info.flags & vst::ParameterInfo::kIsProgramChange) != 0;
 			params.push_back(std::move(param));
 		}
-		SetParams(std::move(params));
+		const bool changed = SetParams(std::move(params));
+		ReadControllers();
+		return changed;
+	}
+
+	void VST3Plugin::OnNewKeys(const std::vector<PluginParam>& before) {
+		std::vector<std::pair<ParamKey, f64>> wanted;
+		mWanted.Take([&](u32 index, f64 value) { wanted.push_back({before[index].key, value}); });
 		mWanted.Resize(GetParamCount());
 		mMoved.Resize(GetParamCount());
 		mChanges.Resize(GetParamCount());
 		mAnswers.Resize(GetParamCount());
-		ReadControllers();
+		for (std::atomic<u32>& index : mControlled)
+			index.store(GetParamCount(), std::memory_order_relaxed);
+		for (const auto& [key, value] : wanted)
+			mWanted.Set(FindParam(key), value);
 	}
 
 	void VST3Plugin::ReadControllers() {
-		mControlled.assign(kChannels * kControllers, GetParamCount());
 		const auto mapping = sdk::U::cast<vst::IMidiMapping>(mController.get());
-		if (!mapping)
-			return;
-		for (u32 channel = 0; channel < kChannels; ++channel) {
+		for (u32 channel = 0; mapping && channel < kChannels; ++channel) {
 			for (u32 number = 0; number < kControllers; ++number) {
-				if (vst::ParamID id = vst::kNoParamId; mapping->getMidiControllerAssignment(0, (sdk::int16)channel, (vst::CtrlNumber)number, id) == sdk::kResultOk)
-					mControlled[channel * kControllers + number] = FindParam(id);
+				vst::ParamID id = vst::kNoParamId;
+				const bool mapped = mapping->getMidiControllerAssignment(0, (sdk::int16)channel, (vst::CtrlNumber)number, id) == sdk::kResultOk;
+				mControlled[channel * kControllers + number].store(mapped ? FindParam(id) : GetParamCount(), std::memory_order_relaxed);
 			}
 		}
 	}
@@ -446,13 +455,10 @@ namespace daw {
 	}
 
 	void VST3Plugin::OnEdit(PluginEvent::Kind kind, vst::ParamID id, f64 value) {
-		const u32 index = FindParam(id);
-		if (index == GetParamCount())
-			return;
 		if (kind == PluginEvent::Kind::Edit)
-			ReportEdit(index, value);
-		else if (IsPluginThread())
-			Report(kind, index, GetValue(index));
+			ReportEdit(id, value);
+		else if (IsPluginThread() && FindParam(id) < GetParamCount())
+			Report(kind, id, GetValue(FindParam(id)));
 	}
 
 	void VST3Plugin::OnUpdate() {
@@ -460,11 +466,9 @@ namespace daw {
 		if ((flags & kRestartFlags) != 0)
 			RestartRunning();
 		if ((flags & (vst::kReloadComponent | vst::kParamTitlesChanged)) != 0) {
-			const Claim claim(*this);
-			ReadParams();
-			Report(PluginEvent::Kind::Params);
+			if (ReadParams())
+				Report(PluginEvent::Kind::Params);
 		} else if ((flags & vst::kMidiCCAssignmentChanged) != 0) {
-			const Claim claim(*this);
 			ReadControllers();
 		}
 		if ((flags & (vst::kReloadComponent | vst::kParamValuesChanged)) != 0)
@@ -479,7 +483,7 @@ namespace daw {
 	void VST3Plugin::AddParam(u32 index, u32 frame, f64 value) {
 		if (index >= GetParamCount())
 			return;
-		if (vst3::ValueQueue* queue = mChanges.Open(GetParams()[index].key))
+		if (vst3::ValueQueue* queue = mChanges.Open(GetKey(index)))
 			queue->Add((i32)frame, value);
 		else
 			mWanted.Set(index, value);
@@ -526,7 +530,7 @@ namespace daw {
 		} else if (event.GetKind() != 0xB0) {
 			return;
 		}
-		const u32 index = mControlled[(event.status & 0x0Fu) * kControllers + number];
+		const u32 index = mControlled[(event.status & 0x0Fu) * kControllers + number].load(std::memory_order_relaxed);
 		AddParam(index, event.frame, value);
 		if (index < GetParamCount())
 			mMoved.Set(index, value);

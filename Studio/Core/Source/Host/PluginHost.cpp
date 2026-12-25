@@ -137,11 +137,14 @@ namespace daw {
 		bool changed = false;
 		for (const PluginEvent& event : slot.instance->TakeEvents()) {
 			mEvents.push_back({device, event});
-			if (event.kind == PluginEvent::Kind::Edit && event.index < slot.shown.size() && slot.instance->IsEditorOpen())
-				slot.shown[event.index] = event.value;
 			if (event.kind == PluginEvent::Kind::Params)
 				slot.shown.assign(slot.instance->GetParamCount(), std::numeric_limits<f64>::quiet_NaN());
 			changed |= event.kind == PluginEvent::Kind::Params || event.kind == PluginEvent::Kind::Latency;
+			if (!slot.instance->IsEditorOpen())
+				continue;
+			const u32 index = slot.instance->FindParam(event.key);
+			if (event.kind == PluginEvent::Kind::Edit && index < slot.shown.size())
+				slot.shown[index] = event.value;
 		}
 
 		if (const u32 blocks = slot.instance->GetBlockCount(); blocks != slot.blocks) {

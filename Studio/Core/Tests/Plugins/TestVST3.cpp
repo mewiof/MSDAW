@@ -472,8 +472,8 @@ namespace {
 				mHandler->restartComponent(kParamTitlesChanged);
 				break;
 			case TestPluginAct::Shuffle:
-				mShuffled = true;
-				mCount = kParams - 1;
+				mShuffled = !mShuffled;
+				mCount = mShuffled ? kParams - 1 : kParams;
 				mHandler->restartComponent(kParamTitlesChanged);
 				break;
 			case TestPluginAct::Touch:

@@ -30,8 +30,8 @@ namespace daw::test {
 			}
 			std::string DescribeEvents() {
 				std::string text;
-				for (const PluginHost::Event& event : host.TakeEvents())
-					text += std::format("{}{}", text.empty() ? "" : ", ", event.event.kind == PluginEvent::Kind::Loaded ? "loaded" : event.event.kind == PluginEvent::Kind::Edit ? std::format("edit {}={:.2f}", event.event.index, event.event.value) : "other");
+				for (const auto& [device, event] : host.TakeEvents())
+					text += std::format("{}{}", text.empty() ? "" : ", ", event.kind == PluginEvent::Kind::Loaded ? "loaded" : event.kind == PluginEvent::Kind::Params ? "params" : event.kind == PluginEvent::Kind::Edit ? std::format("edit {}={:.2f}", host.Find(device)->FindParam(event.key), event.value) : "other");
 				return text;
 			}
 			void Run(DeviceID id, u32 blocks = 1) {

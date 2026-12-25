@@ -508,16 +508,15 @@ namespace daw {
 			std::memcpy(ptr, text, std::strlen(text) + 1);
 			return 1;
 		};
-		const bool isParam = !tOpening && index >= 0 && (u32)index < GetParamCount();
 		switch (opcode) {
 		case vst2::HostOpcode::Automate:
-			if (isParam && tSetting != this)
-				ReportEdit((u32)index, opt);
+			if (!tOpening && tSetting != this)
+				ReportEdit((ParamKey)index, opt);
 			return 0;
 		case vst2::HostOpcode::BeginEdit:
 		case vst2::HostOpcode::EndEdit:
-			if (isParam && IsPluginThread())
-				Report(opcode == vst2::HostOpcode::BeginEdit ? PluginEvent::Kind::Begin : PluginEvent::Kind::End, (u32)index, GetValue((u32)index));
+			if (IsPluginThread() && index >= 0 && (u32)index < GetParamCount())
+				Report(opcode == vst2::HostOpcode::BeginEdit ? PluginEvent::Kind::Begin : PluginEvent::Kind::End, (ParamKey)index, GetValue((u32)index));
 			return 1;
 		case vst2::HostOpcode::CurrentID:
 			return mShellID;

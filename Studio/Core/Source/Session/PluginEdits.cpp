@@ -44,6 +44,8 @@ namespace daw {
 		for (usize i = 0; i < events.size(); ++i) {
 			const PluginHost::Event& entry = events[i];
 			const PluginEvent& event = entry.event;
+			const PluginInstance* instance = mHost.Find(entry.device);
+			const u32 index = instance ? instance->FindParam(event.key) : 0;
 			switch (event.kind) {
 			case PluginEvent::Kind::Loaded:
 				OnLoaded(entry.device);
@@ -53,15 +55,15 @@ namespace daw {
 			case PluginEvent::Kind::End:
 				if (i >= waited && !IsInReach(entry.device)) {
 					if (event.kind == PluginEvent::Kind::Edit)
-						OnMoved(entry.device, event.index, event.value);
+						OnMoved(entry.device, index, event.value);
 				} else if (busy) {
 					mWaiting.push_back(entry);
 				} else if (event.kind == PluginEvent::Kind::Begin) {
-					OnBegin(entry.device, event.index, event.value);
+					OnBegin(entry.device, index, event.value);
 				} else if (event.kind == PluginEvent::Kind::Edit) {
-					OnEdit(entry.device, event.index, event.value);
+					OnEdit(entry.device, index, event.value);
 				} else {
-					OnEnd(entry.device, event.index);
+					OnEnd(entry.device, index);
 				}
 				break;
 			case PluginEvent::Kind::Values:

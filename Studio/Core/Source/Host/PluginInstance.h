@@ -29,6 +29,7 @@ namespace daw {
 		bool preset = false;
 
 		bool IsKnob() const { return automatable && !hidden && !preset; }
+		bool operator==(const PluginParam&) const = default;
 	};
 
 	struct PluginEvent {
@@ -44,7 +45,8 @@ namespace daw {
 			WantsEditor
 		};
 		Kind kind = Kind::Touched;
-		u32 index = 0;
+		// an index can change before the event is handled
+		ParamKey key = 0;
 		f64 value = 0.0;
 	};
 
@@ -77,7 +79,7 @@ namespace daw {
 		void Clean();
 		u32 GetBlockCount() const { return mBlocks.load(std::memory_order_relaxed); }
 
-		u32 GetParamCount() const final { return (u32)mParams.size(); }
+		u32 GetParamCount() const final { return (u32)mOwnTable->keys.size(); }
 		u32 FindParam(ParamKey key) const final;
 		u32 GetParamRevision() const final { return mRevision; }
 		u32 GetLatency(const Device&) const final { return mLatency; }
@@ -105,10 +107,13 @@ namespace daw {
 			PluginInstance& mInstance;
 		};
 
-		void SetParams(std::vector<PluginParam> params);
+		ParamKey GetKey(u32 index) const { return mOwnTable->keys[index]; }
+		bool SetParams(std::vector<PluginParam> params);
+		// under a claim
+		virtual void OnNewKeys(const std::vector<PluginParam>& before) { (void)before; }
 
-		void ReportEdit(u32 index, f64 value);
-		void Report(PluginEvent::Kind kind, u32 index = 0, f64 value = 0.0) { mEvents.push_back({kind, index, value}); }
+		void ReportEdit(ParamKey key, f64 value);
+		void Report(PluginEvent::Kind kind, ParamKey key = 0, f64 value = 0.0) { mEvents.push_back({kind, key, value}); }
 
 		virtual Status ApplyState(const PluginState& state) = 0;
 		virtual void Restart() = 0;
@@ -136,16 +141,28 @@ namespace daw {
 		bool mRelease = false;
 		bool mCut = false;
 	private:
+		// for other threads, replaced as a whole (plugins can report edits anytime)
+		struct Table {
+			explicit Table(const std::vector<PluginParam>& params);
+			u32 Find(ParamKey key) const;
+
+			std::vector<ParamKey> keys;
+			std::vector<std::pair<ParamKey, u32>> indexes;
+			ValueBoard reported;
+		};
+
 		bool Enter(bool waits);
 
+		// main thread only
 		std::vector<PluginParam> mParams;
-		std::vector<std::pair<ParamKey, u32>> mKeys;
+		std::unique_ptr<Table> mOwnTable = std::make_unique<Table>(mParams);
+		std::atomic<Table*> mTable{mOwnTable.get()};
+		std::atomic<u32> mReporting{0};
 		u32 mRevision = 0;
 		std::vector<PluginEvent> mEvents;
 		bool mReady = false;
 		std::optional<std::array<i32, 2>> mEditorPosition;
 
-		ValueBoard mReported;
 		std::atomic<u32> mClaims{0};
 		std::atomic<bool> mInside{false};
 		std::atomic<bool> mForgot{false};

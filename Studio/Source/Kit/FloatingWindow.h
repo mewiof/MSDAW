@@ -12,6 +12,8 @@ namespace daw {
 		void SetOpen(bool open);
 		void Update();
 	private:
+		bool IsUnderMouse() const;
+
 		Kit& mKit;
 		ElementHandle mRoot;
 		ElementHandle mElement;

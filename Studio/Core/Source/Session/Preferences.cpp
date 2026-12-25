@@ -12,6 +12,7 @@
 namespace daw {
 	namespace {
 		constexpr const char* kFile = "Settings.json";
+		constexpr const char* kDamagedFile = "Settings.damaged.json";
 		constexpr const char* kOldFile = "config.txt";
 
 		void WriteList(JSONWriter& json, std::string_view name, const std::vector<std::string>& list) {
@@ -55,14 +56,22 @@ namespace daw {
 	void Preferences::Load(const std::filesystem::path& folder) {
 		*this = {};
 		std::string text;
-		if (!ReadFile(folder / kFile, text)) {
-			if (ReadFile(folder / kOldFile, text))
+		std::error_code error;
+		if (const Status status = ReadFile(folder / kFile, text); !status) {
+			mUnread = std::filesystem::exists(folder / kFile, error);
+			if (mUnread)
+				LogWarning("couldn't read the settings: {}", status.message);
+			else if (ReadFile(folder / kOldFile, text))
 				LoadOld(text);
 			return;
 		}
+		constexpr std::string_view kByteOrderMark = "\xEF\xBB\xBF";
+		if (text.starts_with(kByteOrderMark))
+			text.erase(0, kByteOrderMark.size());
 		JSONValue json;
 		if (const Status status = JSONValue::Parse(text, json); !status) {
-			LogWarning("couldn't read the settings: {}", status.message);
+			mUnread = !std::filesystem::copy_file(folder / kFile, folder / kDamagedFile, std::filesystem::copy_options::overwrite_existing, error);
+			LogWarning("couldn't read the settings: {} (see {})", status.message, mUnread ? kFile : kDamagedFile);
 			return;
 		}
 		follow = json["follow"].AsBool(follow);
@@ -86,8 +95,8 @@ namespace daw {
 		ReadNumber(json, "libraryWidth", libraryWidth, 120.0f, 1000.0f);
 		ReadNumber(json, "panelHeight", panelHeight, 100.0f, 2000.0f);
 		ReadNumber(json, "trackListWidth", trackListWidth, 180.0f, 600.0f);
-		ReadNumber(json, "devicesSplit", devicesSplit, 0.05f, 0.9f);
-		ReadNumber(json, "pluginsSplit", pluginsSplit, 0.05f, 0.9f);
+		ReadNumber(json, "devicesSplit", devicesSplit, 0.05f, 0.95f);
+		ReadNumber(json, "pluginsSplit", pluginsSplit, 0.05f, 0.95f);
 		ReadList(json, "recentProjects", recentProjects);
 		exportFolder = json["exportFolder"].AsString();
 		exportFormat = (u32)std::clamp<i64>(json["exportFormat"].AsInteger(exportFormat), 0, 2);
@@ -98,6 +107,8 @@ namespace daw {
 	}
 
 	Status Preferences::Save(const std::filesystem::path& folder) const {
+		if (mUnread)
+			return Status::Error(std::string(kFile) + " couldn't be read at the start");
 		JSONWriter json;
 		json.BeginObject();
 		json.Field("follow", follow);

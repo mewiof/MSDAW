@@ -63,5 +63,7 @@ namespace daw {
 		bool operator==(const Preferences&) const = default;
 	private:
 		void LoadOld(const std::string& text);
+
+		bool mUnread = false;
 	};
 }

@@ -141,7 +141,7 @@ Only `AudioEngine` clamps the output. Float exports can exceed full scale.
 
 JSON (see [FORMAT.md](FORMAT.md)), written to a temp file (name not longer than the target's) -> renamed. On Windows another app can have the old file open (virus scanner, sync) -> the rename is repeated for up to 1 s. Legacy `.msdaw` files are read-only (saving asks for a new name).
 
-The app folder is `%APPDATA%/MSDAW` on Windows, `$XDG_CONFIG_HOME/MSDAW` or `~/.config/MSDAW` on Linux. Has `Settings.json`, the plugin catalog, recovery copies, renders of unsaved projects.
+The app folder is `%APPDATA%/MSDAW` on Windows, `$XDG_CONFIG_HOME/MSDAW` or `~/.config/MSDAW` on Linux. Has `Settings.json`, the plugin catalog, recovery copies, renders of unsaved projects. A damaged `Settings.json` is copied to `Settings.damaged.json` before it's replaced. One that can't be read isn't overwritten.
 
 Recovery copies are written once per 30 s while there are unsaved changes (not during a drag/an export/plugin loads), never to the project file. Named by process number + start time (numbers get reused).
 

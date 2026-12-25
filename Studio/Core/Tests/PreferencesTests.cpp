@@ -64,6 +64,39 @@ namespace daw::test {
 		EXPECT_EQ(Load(), Preferences());
 	}
 
+	TEST_F(PreferencesTest, SplitsKeepTheirRange) {
+		Preferences preferences;
+		preferences.devicesSplit = 0.05f;
+		preferences.pluginsSplit = 0.95f;
+		ASSERT_TRUE(preferences.Save(folder));
+		EXPECT_EQ(Load(), preferences);
+	}
+
+	TEST_F(PreferencesTest, ReadsByteOrderMark) {
+		std::filesystem::create_directories(folder);
+		ASSERT_TRUE(WriteFileAtomic(folder / "Settings.json", "\xEF\xBB\xBF{\"panelHeight\": 420}"));
+		EXPECT_EQ(Load().panelHeight, 420.0f);
+	}
+
+	TEST_F(PreferencesTest, DamagedFileGetsCopied) {
+		const std::string text = "{\"panelHeight\": 420,}";
+		std::filesystem::create_directories(folder);
+		ASSERT_TRUE(WriteFileAtomic(folder / "Settings.json", text));
+		ASSERT_TRUE(Load().Save(folder));
+		std::string copy;
+		ASSERT_TRUE(ReadFile(folder / "Settings.damaged.json", copy));
+		EXPECT_EQ(copy, text);
+	}
+
+	TEST_F(PreferencesTest, DoesntOverwriteUnreadFile) {
+		std::filesystem::create_directories(folder / "Settings.json");
+		const Preferences preferences = Load();
+		std::filesystem::remove(folder / "Settings.json");
+		EXPECT_FALSE(preferences.Save(folder));
+		EXPECT_FALSE(std::filesystem::exists(folder / "Settings.json"));
+		EXPECT_TRUE(Load().Save(folder));
+	}
+
 	TEST(RecentTest, NewestFirstWithoutDuplicates) {
 		Preferences preferences;
 		for (u32 i = 0; i < 12; ++i)

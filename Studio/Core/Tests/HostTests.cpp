@@ -321,6 +321,27 @@ namespace daw::test {
 		EXPECT_FLOAT_EQ(rig.Run(1).left[0], 0.25f);
 	}
 
+	TEST_P(HostBothTest, ExportWaitsForMainThread) {
+		HostRig rig(GetParam());
+		rig.play.offline = true;
+		std::atomic<bool> stop{false};
+		std::atomic<u32> blocks{0};
+		u32 silent = 0;
+		std::thread audio([&] {
+			for (; !stop.load(); ++blocks)
+				silent += GetPeak(rig.Run(1).left) == 0.0;
+		});
+		const PluginState state = rig.plugin->SaveState();
+		for (u32 i = 0; i < 500; ++i) {
+			rig.plugin->LoadState(state);
+			for (const u32 before = blocks.load(); blocks.load() == before;)
+				std::this_thread::yield();
+		}
+		stop = true;
+		audio.join();
+		EXPECT_EQ(silent, 0u);
+	}
+
 	TEST_P(HostBothTest, SilentBeforeSetup) {
 		Status status;
 		HostRig rig(GetParam());

@@ -135,6 +135,8 @@ namespace daw {
 		bool mRelease = false;
 		bool mCut = false;
 	private:
+		bool Enter(bool waits);
+
 		std::vector<PluginParam> mParams;
 		std::vector<std::pair<ParamKey, u32>> mKeys;
 		u32 mRevision = 0;

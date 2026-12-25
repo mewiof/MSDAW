@@ -34,10 +34,21 @@ namespace daw {
 			std::this_thread::yield();
 	}
 
-	void PluginInstance::Process(ProcessContext& context) {
-		mInside.store(true, std::memory_order_seq_cst);
-		if (mClaims.load(std::memory_order_seq_cst) > 0 || !mReady) {
+	bool PluginInstance::Enter(bool waits) {
+		for (;; std::this_thread::yield()) {
+			mInside.store(true, std::memory_order_seq_cst);
+			const bool claimed = mClaims.load(std::memory_order_seq_cst) > 0;
+			if (!claimed && mReady)
+				return true;
 			mInside.store(false, std::memory_order_release);
+			if (!claimed || !waits)
+				return false;
+		}
+	}
+
+	void PluginInstance::Process(ProcessContext& context) {
+		// a skipped block is a hole in the exported file
+		if (!Enter(context.play.offline)) {
 			std::fill_n(context.left, context.frames, 0.0f);
 			std::fill_n(context.right, context.frames, 0.0f);
 			mRelease = true;

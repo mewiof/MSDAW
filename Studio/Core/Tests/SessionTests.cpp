@@ -405,6 +405,34 @@ namespace daw::test {
 		EXPECT_FALSE(rig.session.IsModified());
 	}
 
+	HIDDEN_TEST(SessionTest, PluginGestureHoldsUpNothing) {
+		SessionRig rig;
+		const TrackID track = rig.AddTrack();
+		const DeviceID device = rig.AddPlugin(track, VST2("TestVST2"));
+		rig.Settle();
+		rig.session.GetImport().Add({rig.MakeFile("Kick.wav")}, track, 0.0);
+		rig.session.GetBackground().Drain();
+		rig.Do(device, TestPluginAct::Begin, 1);
+		f64 value = 0.0;
+		const auto turn = [&](u32 pictures) {
+			for (u32 i = 0; i < pictures; ++i) {
+				value = value < 0.9 ? value + 0.01 : 0.0;
+				rig.Let(device, TestPluginAct::Edit, 1, value);
+				rig.Tick();
+				EXPECT_EQ(rig.GetDocument().GetDragOwner(), &rig.session.GetPluginEdits());
+			}
+		};
+		turn(1);
+		EXPECT_FALSE(rig.session.IsDragging());
+		turn(3);
+		EXPECT_FALSE(rig.session.GetImport().IsBusy());
+		EXPECT_EQ(find::TrackByID(rig.Get(), track)->clips.size(), 1u);
+		rig.seconds += Recovery::kInterval;
+		turn(4);
+		rig.session.GetBackground().Drain();
+		EXPECT_FALSE(std::filesystem::is_empty(rig.folder / "Recovery"));
+	}
+
 	TEST(SessionTest, FilePlaysOnceLoaded) {
 		SessionRig rig;
 		rig.AddFile(rig.AddTrack(), 0.0, rig.MakeFile("Tone.wav", 2.0), 2.0);
@@ -595,11 +623,11 @@ namespace daw::test {
 		rig.Tick(3);
 		EXPECT_TRUE(rig.session.IsExporting());
 		rig.session.CancelExport();
+		EXPECT_FALSE(rig.session.TakeExportResult().has_value());
+		const Session::ExportResult result = rig.FinishExport();
 		EXPECT_FALSE(rig.session.IsExporting());
-		const std::optional<Session::ExportResult> result = rig.session.TakeExportResult();
-		ASSERT_TRUE(result.has_value());
-		EXPECT_FALSE(result->status);
-		EXPECT_TRUE(result->status.message.empty());
+		EXPECT_FALSE(result.status);
+		EXPECT_TRUE(result.status.message.empty());
 		EXPECT_FALSE(std::filesystem::exists(settings.path));
 		EXPECT_FALSE(rig.session.TakeExportResult().has_value());
 	}
@@ -637,6 +665,45 @@ namespace daw::test {
 
 		ASSERT_TRUE(rig.session.StartRender(source, 2.0, 4.0));
 		EXPECT_EQ(rig.FinishExport().path.filename(), "DrumsKick Render 2.wav");
+	}
+
+	TEST(SessionTest, RenderWaitsWhileDragging) {
+		SessionRig rig;
+		const TrackID track = rig.AddTrack("Lead");
+		rig.AddFile(track, 0.0, rig.MakeFile("Tone.wav"));
+		ASSERT_TRUE(rig.session.StartRender(track, 0.0, 1.0));
+		const i32 owner = 0;
+		const auto drag = [&](f64 way) {
+			rig.GetDocument().Drag(&owner, "Pan", [&](Draft& draft) { draft.EditTrack(track)->mixer.pan += way; });
+		};
+		drag(0.2);
+		while (!rig.session.GetEngine().GetExport()->IsDone())
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		rig.Tick(3);
+		EXPECT_FALSE(rig.session.GetLastExport());
+		drag(0.3);
+		rig.GetDocument().EndDrag();
+		const Session::ExportResult result = rig.FinishExport();
+		EXPECT_EQ(find::TrackByID(rig.Get(), track)->mixer.pan, 0.3);
+		const AudioClip& audio = *find::TrackByID(rig.Get(), result.track)->clips.at(0)->GetAudio();
+		EXPECT_TRUE(rig.session.IsReadingFiles());
+		EXPECT_EQ(audio.length, result.seconds);
+		rig.Settle();
+		EXPECT_TRUE(rig.session.GetMissingFiles().empty());
+		EXPECT_EQ(find::TrackByID(rig.Get(), result.track)->clips[0]->GetAudio()->fileLength, result.seconds);
+	}
+
+	TEST(SessionTest, RenderStaysInItsProject) {
+		SessionRig rig;
+		const TrackID track = rig.AddTrack("Lead");
+		rig.AddFile(track, 0.0, rig.MakeFile("Tone.wav"));
+		ASSERT_TRUE(rig.session.StartRender(track, 0.0, 1.0));
+		while (!rig.session.GetEngine().GetExport()->IsDone())
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		rig.session.New();
+		rig.Tick(3);
+		EXPECT_TRUE(rig.Get().tracks.empty());
+		EXPECT_FALSE(rig.session.IsModified());
 	}
 
 	TEST(SessionTest, RenderedGroupIsBelowChildren) {

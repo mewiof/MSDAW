@@ -41,6 +41,7 @@ namespace daw {
 
 	Session::~Session() {
 		WaitForDisk();
+		DropExport();
 		mPlugins.CloseEditors();
 	}
 
@@ -75,7 +76,8 @@ namespace daw {
 			UpdateFileLengths();
 			mEngine.Refresh();
 		}
-		mImport.Update();
+		if (!IsDragging())
+			mImport.Update();
 		mCatalogChanged |= mScanner.Update(mCatalog);
 		if (mCatalogChanged && !mScanner.IsRunning()) {
 			mCatalogChanged = false;
@@ -101,9 +103,9 @@ namespace daw {
 		mPreview.Update();
 		mReadouts.Update();
 		ShowValues();
-		if (mEngine.GetExport() && mEngine.GetExport()->IsDone())
+		if (IsExporting() && mEngine.GetExport()->IsDone() && !IsDragging())
 			FinishExport();
-		mRecovery.Update(seconds, IsExporting() || mDocument.GetDragOwner() || mPlugins.IsLoading());
+		mRecovery.Update(seconds, IsExporting() || IsDragging() || mPlugins.IsLoading());
 
 		if (mDocument.GetRef() != mLastVersion) {
 			mLastVersion = mDocument.GetRef();
@@ -180,8 +182,7 @@ namespace daw {
 	}
 
 	void Session::OnOpened() {
-		if (IsExporting())
-			CancelExport();
+		DropExport();
 		mPluginsChanged = true;
 		mRecorder.Drop();
 		mMapper.Stop();
@@ -418,10 +419,14 @@ namespace daw {
 	}
 
 	void Session::CancelExport() {
-		if (!IsExporting())
-			return;
-		mEngine.GetExport()->Cancel();
-		FinishExport();
+		if (IsExporting())
+			mEngine.GetExport()->Cancel();
+	}
+
+	void Session::DropExport() {
+		mRendered = {};
+		if (IsExporting())
+			FinishExport();
 	}
 
 	void Session::FinishExport() {
@@ -435,25 +440,21 @@ namespace daw {
 		result.status = mEngine.FinishExport();
 		const TrackID source = std::exchange(mRendered, {});
 		if (source && result.status) {
-			const SampleStore::Entry& entry = mSamples.Load(PathText(result.path));
-			if (entry.state == SampleStore::State::Ready) {
-				AudioClip audio;
-				audio.path = PathText(result.path);
-				audio.length = entry.sample->GetSeconds();
-				audio.fileLength = audio.length;
-				const std::string name = PathText(result.path.stem());
-				result.track = mDocument.Apply("Render to New Track", [&](Draft& draft) {
-					const Track* track = find::TrackByID(draft.Get(), source);
-					const std::optional<Color> color = track ? std::optional(track->color) : std::nullopt;
-					const TrackID added = edits::AddTrack(draft, track && !track->IsMaster() ? source : TrackID(), name);
-					if (color)
-						draft.EditTrack(added)->color = *color;
-					edits::AddAudioClip(draft, added, mRenderedStart, audio, name);
-					return added;
-				});
-			} else {
-				result.status = Status::Error(entry.error);
-			}
+			AudioClip audio;
+			audio.path = PathText(result.path);
+			audio.length = result.seconds;
+			audio.fileLength = result.seconds;
+			(void)mSamples.Request(audio.path);
+			const std::string name = PathText(result.path.stem());
+			result.track = mDocument.Apply("Render to New Track", [&](Draft& draft) {
+				const Track* track = find::TrackByID(draft.Get(), source);
+				const std::optional<Color> color = track ? std::optional(track->color) : std::nullopt;
+				const TrackID added = edits::AddTrack(draft, track && !track->IsMaster() ? source : TrackID(), name);
+				if (color)
+					draft.EditTrack(added)->color = *color;
+				edits::AddAudioClip(draft, added, mRenderedStart, audio, name);
+				return added;
+			});
 		}
 		mLastExport = result;
 		mExportResult = std::move(result);

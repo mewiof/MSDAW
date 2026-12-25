@@ -55,6 +55,8 @@ namespace daw {
 		Recovery& GetRecovery() { return mRecovery; }
 
 		void Update(f64 seconds);
+		// in the interface (a plugin's gesture can be ended anytime)
+		bool IsDragging() const { return mDocument.GetDragOwner() && mDocument.GetDragOwner() != &mPluginEdits; }
 
 		void New();
 		Status Open(const std::filesystem::path& path, std::vector<std::string>& warnings);
@@ -120,6 +122,7 @@ namespace daw {
 		void UpdateFileLengths();
 		void ResolveWaitingCurves();
 		void FinishExport();
+		void DropExport();
 		std::function<Status()> BeginSave(const std::filesystem::path& path);
 		void WaitForSaves();
 		void OnOpened();

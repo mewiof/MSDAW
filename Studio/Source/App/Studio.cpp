@@ -86,7 +86,9 @@ namespace daw {
 		else if (!wanted && mControl.IsRunning())
 			mControl.Stop();
 		mControlTried = wanted;
-		mControl.Pump([this](const std::string& line) { return mControlCommands.Answer(line); });
+		// an edit would end the mouse drag
+		if (!mSession.IsDragging())
+			mControl.Pump([this](const std::string& line) { return mControlCommands.Answer(line); });
 	}
 
 	void Studio::SavePreferences() {
@@ -161,7 +163,9 @@ namespace daw {
 			mValueTarget->StartTyping();
 			return false;
 		}
-		if (GetTarget() && GetTarget()->PressKey(press))
+		// an edit would end the mouse drag
+		const bool dragging = mSession.IsDragging();
+		if (!dragging && GetTarget() && GetTarget()->PressKey(press))
 			return true;
 		const bool turnsClips = press.key == "D" && mWorkspace.area == Area::Arrangement && !mWorkspace.clips.IsEmpty();
 		if (plain && !turnsClips && mLive.PressKey(press.key))
@@ -171,6 +175,9 @@ namespace daw {
 			return false;
 		static constexpr Command kRepeats[] = {Command::Undo, Command::Redo, Command::Duplicate};
 		if (repeated && std::ranges::find(kRepeats, command) == std::end(kRepeats))
+			return false;
+		static constexpr Command kInDrags[] = {Command::Cancel, Command::TogglePlay, Command::PlayFromMarker, Command::ToggleFollow, Command::ToggleKeyboard};
+		if (dragging && std::ranges::find(kInDrags, command) == std::end(kInDrags))
 			return false;
 		Run(command);
 		return true;

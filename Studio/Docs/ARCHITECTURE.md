@@ -72,6 +72,7 @@ List of labeled versions (max 200). A drag replaces the current version until it
 - Wheel turns/arrow keys in a row = 1 step (merge key) until a pause of 1.5 s
 - An edit without a change adds no step (`HasSameContents`, a new model field doesn't compile until it's listed in `Edit/Compare.cpp`)
 - Facts found later (length of a file, parameters of a loaded plugin, a plugin parameter's value before its 1st edit) rewrite all versions without a step. The last one only versions with the same state cell
+- Imports + finished renders wait for drags in the interface (`Session::IsDragging`, a plugin's gesture doesn't count). Saving doesn't end a drag
 - **Saving:** the main thread asks plugins for their state + copies it -> the session's disk thread writes the file. Edits meanwhile stay unsaved (`History::BeginSave`/`EndSave`). Settings + the plugin list go through the same thread (files are written in order)
 - Plugin state is large -> stored in a cell shared by all versions of a device. Only a replaced state gets a new cell. Edits in a plugin's window are stored as `key -> value` (undoable)
 
@@ -141,6 +142,8 @@ Files decode once in the background, shared by clips. Each has a min/max pyramid
 
 Realtime rendering pauses, a background thread + separate helpers run the same renderer below normal priority (with progress/cancel). 16-bit (dither)/24-bit/float at any sample rate, measures peak + integrated loudness. "Render to New Track" uses the same path + includes what the track needs from outside (sidechain sources, also its group/the master, modulators moving it).
 
+Cancel only sets a flag, `Session::Update` finishes the export. A rendered clip gets its length from the exporter (the file is read in the background).
+
 With a tail, clips after the end aren't audible. The file ends after 1/2 s of silence.
 
 Only `AudioEngine` clamps the output. Float exports can exceed full scale.
@@ -151,7 +154,7 @@ JSON (see [FORMAT.md](FORMAT.md)), written to a temp file (name not longer than 
 
 The app folder is `%APPDATA%/MSDAW` on Windows, `$XDG_CONFIG_HOME/MSDAW` or `~/.config/MSDAW` on Linux. Has `Settings.json`, the plugin catalog, recovery copies, renders of unsaved projects. A damaged `Settings.json` is copied to `Settings.damaged.json` before it's replaced. One that can't be read isn't overwritten.
 
-Recovery copies are written once per 30 s while there are unsaved changes (not during a drag/an export/plugin loads), never to the project file. Named by process number + start time (numbers get reused).
+Recovery copies are written once per 30 s while there are unsaved changes (not during a drag in the interface/an export/plugin loads), never to the project file. Named by process number + start time (numbers get reused).
 
 ## 6. Plugins
 

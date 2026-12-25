@@ -93,6 +93,22 @@ namespace daw::test {
 		EXPECT_FALSE(rig.session.GetImport().IsBusy());
 	}
 
+	TEST_F(FileImportTest, WaitsWhileDragging) {
+		const TrackID track = rig.AddTrack();
+		const i32 owner = 0;
+		const auto drag = [&](f64 way) {
+			rig.GetDocument().Drag(&owner, "Volume", [&](Draft& draft) { draft.EditTrack(track)->mixer.volumeDb += way; });
+		};
+		rig.session.GetImport().Add({rig.MakeFile("Kick.wav")}, track, 4.0);
+		drag(-2.0);
+		rig.Settle();
+		EXPECT_TRUE(rig.session.GetImport().IsBusy());
+		drag(-3.0);
+		rig.GetDocument().EndDrag();
+		EXPECT_EQ(Finish().clips.size(), 1u);
+		EXPECT_EQ(find::TrackByID(rig.Get(), track)->mixer.volumeDb, -3.0);
+	}
+
 	TEST_F(FileImportTest, NewProjectDropsPendingFiles) {
 		rig.session.GetImport().Add({rig.MakeFile("Kick.wav")}, {}, 0.0);
 		rig.session.New();

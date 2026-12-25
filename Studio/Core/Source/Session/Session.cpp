@@ -6,6 +6,7 @@
 #include "Edit/ClipEdits.h"
 #include "Edit/Clone.h"
 #include "Edit/TrackEdits.h"
+#include "Format/LegacyNames.h"
 
 #include <algorithm>
 #include <format>
@@ -83,11 +84,14 @@ namespace daw {
 					LogWarning("couldn't save the plugin list: {}", status.message);
 			});
 			mPlugins.RetryMissing();
+			mPluginsChanged = true;
 		}
 
 		if (mPlugins.Update(mDocument.GetRef(), seconds))
 			mEngine.Refresh();
 		mPluginEdits.Update(seconds);
+		if (mPluginsChanged && !mPlugins.IsLoading())
+			ResolveWaitingCurves();
 		mControls.Update();
 		mMapper.Update();
 		const ProjectView& view = mDocument.view;
@@ -143,9 +147,42 @@ namespace daw {
 			mDocument.Rewrite(edit);
 	}
 
+	void Session::ResolveWaitingCurves() {
+		mPluginsChanged = false;
+		std::vector<TrackID> tracks;
+		const auto collect = [&](const Track& track) {
+			if (!track.unresolved.empty())
+				tracks.push_back(track.id);
+		};
+		find::ForEachTrack(mDocument.Get().tracks, [&](const Track& track, u32) { collect(track); });
+		collect(*mDocument.Get().master);
+		if (tracks.empty())
+			return;
+		std::unordered_map<DeviceID, std::vector<PluginParamName>> names;
+		// a missing plugin has none
+		const auto getNames = [&](DeviceID device) {
+			std::vector<PluginParamName>& found = names[device];
+			if (const PluginInstance* instance = mPlugins.Find(device); instance && found.empty()) {
+				for (const PluginParam& param : instance->GetParams())
+					found.push_back({param.key, param.legacyName});
+			}
+			return &found;
+		};
+		mDocument.Rewrite([&](Draft& draft) {
+			for (const TrackID track : tracks)
+				ResolveCurves(draft, track, getNames);
+		});
+		for (const TrackID id : tracks) {
+			const Track& track = *find::TrackByID(mDocument.Get(), id);
+			for (const Ref<Curve>& curve : track.unresolved)
+				LogWarning("automation of \"{}\" on \"{}\" waits for a missing plugin", curve->name, track.name);
+		}
+	}
+
 	void Session::OnOpened() {
 		if (IsExporting())
 			CancelExport();
+		mPluginsChanged = true;
 		mRecorder.Drop();
 		mMapper.Stop();
 		mEngine.Clear();
@@ -210,6 +247,7 @@ namespace daw {
 	void Session::LoadEverything() {
 		mPlugins.LoadAll(mDocument.GetRef());
 		mPluginEdits.Update(mSeconds);
+		ResolveWaitingCurves();
 		for (const std::string& file : GetFiles(mDocument.Get()))
 			(void)mSamples.Load(file);
 		mEngine.Refresh();
@@ -319,6 +357,7 @@ namespace daw {
 		if (mGuard)
 			mGuard->Trust(mPlugins.GetPath(device));
 		mPlugins.Retry(device);
+		mPluginsChanged = true;
 	}
 
 	void Session::Scan(std::vector<std::filesystem::path> folders, PluginScanner::Depth depth) {

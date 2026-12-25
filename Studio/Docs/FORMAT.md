@@ -108,7 +108,7 @@ A path has positions (`device.chain.device...` on a track, `chain.device...` in 
 
 ### 2.4 Import changes
 
-- Automation is resolved by name (track fader 1st, then devices in chain order). A plugin that isn't loaded yet may own the curve -> such curves wait in `unresolved`
+- Automation is resolved by name (track fader 1st, then devices in chain order). A plugin that isn't loaded yet may own the curve -> such curves wait in `unresolved`. Missing plugins are skipped once the others are loaded
 - `Chain <id> Volume`/`Pan` go to the chain with that id
 - Clips of a group move to a new track inside it (with the devices they need + their automation)
 - Bypass isn't saved (all devices are on)

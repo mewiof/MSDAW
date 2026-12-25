@@ -165,6 +165,7 @@ VST2 (separate ABI declaration) + VST3 behind `PluginInstance` (parameters, stat
 - **Stored values:** a parameter has none until its 1st edit or until automation/a macro/a modulator drives it. Then the value from before goes into all versions with the same state cell
 - **Rounded values:** the document stores what the user set. The plugin changed a value only if it's neither the last one it was told nor its answer to it
 - **Locking out audio:** the main thread claims a plugin to restart it/load a state/flush values/replace its parameter list. A live block is silent meanwhile, an export waits. New names don't need it
+- **Automation of legacy projects** is bound by name once loading is done (missing plugins are skipped, their curves stay `unresolved`)
 - **Deleted plugins** run for up to 2 min (undo finds them). Libs are never unloaded (some crash on unload)
 - `LoadGuard`: a plugin that crashed the app on load isn't loaded again until the user agrees
 

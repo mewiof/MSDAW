@@ -118,6 +118,7 @@ namespace daw {
 		std::filesystem::path MakeRenderPath(const std::string& name) const;
 		void ShowValues();
 		void UpdateFileLengths();
+		void ResolveWaitingCurves();
 		void FinishExport();
 		std::function<Status()> BeginSave(const std::filesystem::path& path);
 		void WaitForSaves();
@@ -150,6 +151,7 @@ namespace daw {
 
 		u64 mSampleRevision = 0;
 		bool mCatalogChanged = false;
+		bool mPluginsChanged = false;
 		u64 mShown = 0;
 		TrackID mRendered;
 		f64 mRenderedStart = 0.0;

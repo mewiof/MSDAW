@@ -390,6 +390,21 @@ namespace daw::test {
 		EXPECT_NEAR(find::ClipByID(rig.Get(), clip).clip->GetAudio()->offset, 2.5, kClose);
 	}
 
+	TEST(SessionTest, AutomationSkipsMissingPlugins) {
+		SessionRig rig;
+		ASSERT_TRUE(WriteFileAtomic(rig.folder / "Old.msdaw", "PROJECT_BEGIN\nTRACK_BEGIN\nID 1\nNAME \"Lead\"\nPROCESSOR VST\nVST_BEGIN\nPATH \"C:\\Nowhere\\Synth.dll\"\nVST_END\nPROCESSOR_END\nPROCESSOR Limiter\nPARAMS_BEGIN\nPARAMS_END\nPROCESSOR_END\nAUTO_BEGIN \"Gain\"\nPT 0 0 0\nPT 4 900 0\nAUTO_END\nAUTO_BEGIN \"Cutoff\"\nPT 0 1 0\nAUTO_END\nTRACK_END\nPROJECT_END\n"));
+		std::vector<std::string> warnings;
+		ASSERT_TRUE(rig.session.Open(rig.folder / "Old.msdaw", warnings));
+		EXPECT_EQ(rig.Get().tracks[0]->unresolved.size(), 2u);
+		rig.Settle();
+		const Track& track = *rig.Get().tracks[0];
+		ASSERT_EQ(track.devices[1]->curves.size(), 1u);
+		EXPECT_EQ(track.devices[1]->curves[0]->points[1].value, 24.0);
+		ASSERT_EQ(track.unresolved.size(), 1u);
+		EXPECT_EQ(track.unresolved[0]->name, "Cutoff");
+		EXPECT_FALSE(rig.session.IsModified());
+	}
+
 	TEST(SessionTest, FilePlaysOnceLoaded) {
 		SessionRig rig;
 		rig.AddFile(rig.AddTrack(), 0.0, rig.MakeFile("Tone.wav", 2.0), 2.0);

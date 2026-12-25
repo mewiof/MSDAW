@@ -331,7 +331,7 @@ namespace daw::edits {
 			landing.push_back(item.clip);
 			places.push_back({lanes[top + item.lane], std::max(beat, 0.0) + item.beat});
 		}
-		const ClipCopies copies = CloneClips(landing, clipboard.sequences);
+		const ClipCopies copies = CloneClips(draft, landing, clipboard.sequences);
 		AddSequences(draft, copies.sequences);
 		ClipIDs pasted;
 		std::unordered_map<TrackID, ClipIDs> landed;

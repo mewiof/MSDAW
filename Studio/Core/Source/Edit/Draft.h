@@ -2,6 +2,9 @@
 
 #include "Model/Project.h"
 
+#include <utility>
+#include <vector>
+
 namespace daw {
 	// returned pointers valid until the node is removed
 	class Draft {
@@ -43,7 +46,13 @@ namespace daw {
 				ref = std::make_shared<T>(*ref);
 			return const_cast<T&>(*ref);
 		}
+
+		// ids of any node, a copy starts with the view of its original
+		using Copies = std::vector<std::pair<u64, u64>>;
+		void AddCopy(u64 original, u64 copy) { mCopies.emplace_back(original, copy); }
+		const Copies& GetCopies() const { return mCopies; }
 	private:
 		Ref<Project> mProject;
+		Copies mCopies;
 	};
 }

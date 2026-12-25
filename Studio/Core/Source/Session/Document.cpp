@@ -3,6 +3,8 @@
 #include "Base/File.h"
 #include "Base/Text.h"
 
+#include <unordered_map>
+
 namespace daw {
 	void Document::EndDrag() {
 		if (mDragOwner)
@@ -37,6 +39,26 @@ namespace daw {
 	void Document::ClearHistory() {
 		EndDrag();
 		mHistory.Clear();
+	}
+
+	void Document::CopyView(const Draft::Copies& copies) {
+		const auto copyEntry = [](auto& entries, u64 original, u64 copy) {
+			if (const auto found = entries.find({original}); found != entries.end()) {
+				const auto same = found->second;
+				entries[{copy}] = same;
+			}
+		};
+		const std::unordered_map<u64, u64> renewed(copies.begin(), copies.end());
+		for (const auto& [original, copy] : copies) {
+			copyEntry(view.tracks, original, copy);
+			copyEntry(view.clipGrids, original, copy);
+			copyEntry(view.devices, original, copy);
+			if (const auto track = view.tracks.find({copy}); track != view.tracks.end()) {
+				u64& shown = track->second.shown.owner.value;
+				if (const auto found = renewed.find(shown); found != renewed.end())
+					shown = found->second;
+			}
+		}
 	}
 
 	void Document::Take(ProjectFile file) {

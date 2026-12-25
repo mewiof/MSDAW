@@ -49,7 +49,7 @@ Nodes are `Ref<T>` (`shared_ptr<const T>`). A new version clones only the path f
 - **Overlaps:** edits never leave overlapping clips on a lane. A tempo change can (unwarped clips get longer in beats). The start of the next clip then cuts the earlier one during playback
 - **Curve:** stored in the track/chain/device it automates (moved/copied/deleted with it)
 
-View state (scroll, zoom, folds, loop, marker, grids, device displays) is saved with the project, but isn't part of the document (undo should not move the view).
+View state (scroll, zoom, folds, loop, marker, grids, device displays) is saved with the project, but isn't part of the document (undo should not move the view). Copies start with the view of their original (`Draft::AddCopy`).
 
 ### 3.2 Parameters
 

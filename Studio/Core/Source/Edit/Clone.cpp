@@ -10,7 +10,7 @@ namespace daw::edits {
 
 		class Cloner {
 		public:
-			explicit Cloner(SequenceFinder findSequence = {}) : mFindSequence(std::move(findSequence)) {}
+			explicit Cloner(Draft* draft, SequenceFinder findSequence = {}) : mDraft(draft), mFindSequence(std::move(findSequence)) {}
 
 			std::shared_ptr<Device> CopyDevice(const Device& source) {
 				auto device = std::make_shared<Device>(source);
@@ -32,7 +32,7 @@ namespace daw::edits {
 
 			std::shared_ptr<Clip> CopyClip(const Clip& source) {
 				auto clip = std::make_shared<Clip>(source);
-				clip->id = ClipID::New();
+				clip->id = Renew(source.id);
 				if (MIDIClip* midi = clip->GetMIDI())
 					midi->sequence = CopySequence(midi->sequence);
 				return clip;
@@ -68,6 +68,8 @@ namespace daw::edits {
 			ID<Tag> Renew(ID<Tag> old) {
 				const ID<Tag> fresh = ID<Tag>::New();
 				mRenewed[old.value] = fresh.value;
+				if (mDraft)
+					mDraft->AddCopy(old.value, fresh.value);
 				return fresh;
 			}
 
@@ -124,14 +126,15 @@ namespace daw::edits {
 				}
 			}
 
+			Draft* mDraft;
 			SequenceFinder mFindSequence;
 			std::unordered_map<u64, u64> mRenewed;
 			std::vector<Ref<Sequence>> mSequences;
 		};
 	}
 
-	std::vector<Ref<Device>> CloneDevices(const std::vector<Ref<Device>>& devices) {
-		Cloner cloner;
+	std::vector<Ref<Device>> CloneDevices(const std::vector<Ref<Device>>& devices, Draft* draft) {
+		Cloner cloner(draft);
 		std::vector<Ref<Device>> copies;
 		for (const Ref<Device>& device : devices)
 			copies.push_back(cloner.CopyDevice(*device));
@@ -139,8 +142,8 @@ namespace daw::edits {
 		return copies;
 	}
 
-	ClipCopies CloneClips(const std::vector<Ref<Clip>>& clips, const std::vector<Ref<Sequence>>& sequences) {
-		Cloner cloner([&](SequenceID id) -> const Sequence* {
+	ClipCopies CloneClips(Draft& draft, const std::vector<Ref<Clip>>& clips, const std::vector<Ref<Sequence>>& sequences) {
+		Cloner cloner(&draft, [&](SequenceID id) -> const Sequence* {
 			const auto found = std::find_if(sequences.begin(), sequences.end(), [&](const Ref<Sequence>& sequence) { return sequence->id == id; });
 			return found != sequences.end() ? found->get() : nullptr;
 		});
@@ -151,11 +154,11 @@ namespace daw::edits {
 		return copies;
 	}
 
-	TrackCopies CloneTracks(const Project& project, const std::vector<TrackID>& ids) {
-		Cloner cloner([&](SequenceID id) { return find::SequenceByID(project, id); });
+	TrackCopies CloneTracks(Draft& draft, const std::vector<TrackID>& ids) {
+		Cloner cloner(&draft, [&](SequenceID id) { return find::SequenceByID(draft.Get(), id); });
 		std::vector<std::shared_ptr<Track>> tracks;
 		for (const TrackID id : ids)
-			tracks.push_back(cloner.CopyTrack(*find::TrackByID(project, id)));
+			tracks.push_back(cloner.CopyTrack(*find::TrackByID(draft.Get(), id)));
 		TrackCopies copies;
 		for (const std::shared_ptr<Track>& track : tracks) {
 			cloner.Relink(*track);

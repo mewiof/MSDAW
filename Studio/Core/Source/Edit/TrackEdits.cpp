@@ -154,7 +154,7 @@ namespace daw::edits {
 		const TrackIDs top = GetTopLevel(draft.Get(), ids);
 		if (top.empty())
 			return {};
-		const TrackCopies copies = CloneTracks(draft.Get(), top);
+		const TrackCopies copies = CloneTracks(draft, top);
 		AddSequences(draft, copies.sequences);
 		TrackIDs result;
 		TrackID after = top.back();

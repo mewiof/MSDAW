@@ -120,7 +120,7 @@ namespace daw::edits {
 
 	DeviceIDs DuplicateDevices(Draft& draft, const DeviceIDs& ids) {
 		const std::vector<Ref<Device>> originals = FindOutermost(draft.Get(), ids);
-		const std::vector<Ref<Device>> copies = CloneDevices(originals);
+		const std::vector<Ref<Device>> copies = CloneDevices(originals, &draft);
 		DeviceIDs result;
 		for (usize i = 0; i < copies.size(); ++i) {
 			const Draft::DeviceSlot slot = draft.EditDeviceSlot(originals[i]->id);

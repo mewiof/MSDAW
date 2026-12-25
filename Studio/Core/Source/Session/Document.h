@@ -79,18 +79,23 @@ namespace daw {
 		}
 
 		template <typename Edit, typename Store>
-		static auto Change(const Ref<Project>& project, Edit& edit, Store&& store) {
+		auto Change(const Ref<Project>& project, Edit& edit, Store&& store) {
 			Draft draft(project);
+			const auto finish = [&] {
+				CopyView(draft.GetCopies());
+				store(draft.Finish());
+			};
 			if constexpr (std::is_void_v<decltype(edit(draft))>) {
 				edit(draft);
-				store(draft.Finish());
+				finish();
 			} else {
 				auto result = edit(draft);
-				store(draft.Finish());
+				finish();
 				return result;
 			}
 		}
 
+		void CopyView(const Draft::Copies& copies);
 		void Take(ProjectFile file);
 
 		History mHistory;

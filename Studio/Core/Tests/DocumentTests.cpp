@@ -95,6 +95,34 @@ namespace daw::test {
 		std::filesystem::remove(path);
 	}
 
+	TEST(Document, CopiesStartWithSameView) {
+		Document document;
+		const auto apply = [&](auto&& edit) { return document.Apply("Test", edit); };
+		const TrackID track = apply([](Draft& draft) { return edits::AddTrack(draft, {}, "A"); });
+		const ClipID clip = apply([&](Draft& draft) { return edits::AddMIDIClip(draft, track, 0.0, 8.0, "Clip"); });
+		const Ref<Device> device = MakeDevice("Limiter");
+		apply([&](Draft& draft) { edits::InsertDevice(draft, track, 0, device); });
+		const GridSetting grid = {1, 32, false};
+		document.view.clipGrids[clip] = grid;
+		document.view.devices[device->id].Set("folded", 1.0);
+		document.view.tracks[track] = {true, 90.0f, true, {device->id, 0, {}}};
+
+		const auto getGrid = [&](ClipID id) { return document.view.clipGrids.at(id); };
+		const edits::ClipClipboard copied = edits::CopyClips(document.Get(), {clip});
+		EXPECT_EQ(getGrid(apply([&](Draft& draft) { return edits::PasteClips(draft, copied, track, 20.0); }).at(0)), grid);
+
+		const TrackID twin = apply([&](Draft& draft) { return edits::DuplicateTracks(draft, {track}); }).at(0);
+		const Track& copy = *find::TrackByID(document.Get(), twin);
+		const TrackView& look = document.view.tracks.at(twin);
+		EXPECT_TRUE(look.folded);
+		EXPECT_EQ(look.height, 90.0f);
+		EXPECT_EQ(look.shown.owner.value, copy.devices[0]->id.value);
+		EXPECT_EQ(document.view.devices.at(copy.devices[0]->id).Get("folded", 0.0), 1.0);
+		EXPECT_EQ(getGrid(copy.clips[0]->id), grid);
+		const DeviceID second = apply([&](Draft& draft) { return edits::DuplicateDevices(draft, {device->id}); }).at(0);
+		EXPECT_EQ(document.view.devices.at(second).Get("folded", 0.0), 1.0);
+	}
+
 	TEST(Document, RelativePathsFindSamples) {
 		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "MSDAWRelative";
 		std::filesystem::create_directories(folder / "Samples");

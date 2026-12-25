@@ -149,7 +149,7 @@ Recovery copies are written once per 30 s while there are unsaved changes (not d
 VST2 (separate ABI declaration) + VST3 behind `PluginInstance` (parameters, state, latency, editor, process).
 
 - Real sample rate + block size. VST3 gets sample offset queues, note ids, the full process context, `setProcessing`, `restartComponent`, MIDI mapping. VST2 blocks are split into 64 frames while a parameter is automated
-- Plugins load 1 per frame after the project is open. A missing one is saved with the same state + automation. Same for a state the plugin couldn't read (until the user changes something in its window)
+- Plugins load 1 per frame after the project is open, at the earliest 1 frame after the card shows up (a load blocks). A missing one is saved with the same state + automation. Same for a state the plugin couldn't read (until the user changes something in its window)
 - Plugins can output notes for the next devices (`makesNotes`) + listen to another track. Mono plugins get both channels mixed. The VST3 sidechain bus is only active with a source (plugins listen to it as soon as it's active)
 - **Scan:** 1 `MSDAWConsole` process per file (a crash only marks that file). Results cached by path/size/time. Follows links. Plugins in a folder it can't read stay in the list
 - **Edits in a plugin's window:** 1 undo step per gesture. Changes without an open window (or > 1 s after closing it) aren't edits of the user. Not undoable: hidden/not automatable parameters + preset selectors

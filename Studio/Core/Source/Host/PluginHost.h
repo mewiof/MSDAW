@@ -63,6 +63,7 @@ namespace daw {
 	private:
 		struct Slot {
 			State state = State::Waiting;
+			bool announced = false;
 			std::string error;
 			PluginRef ref;
 			std::shared_ptr<PluginStateCell> cell;
@@ -83,6 +84,7 @@ namespace daw {
 		static void Restore(Slot& slot);
 		void Park(Slot& slot);
 		void DropParked();
+		static void Wait(Slot& slot);
 		void Load(DeviceID device, Slot& slot);
 		bool UpdateSlot(DeviceID device, Slot& slot, bool idle);
 		const Slot* FindSlot(DeviceID device) const;

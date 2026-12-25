@@ -43,7 +43,7 @@ namespace daw {
 			if (replaced)
 				Capture(slot);
 			else if (!slot.instance && slot.ref != plugin.ref)
-				slot.state = State::Waiting;
+				Wait(slot);
 			slot.cell = plugin.state;
 			slot.ref = plugin.ref;
 			slot.listens = (bool)plugin.sidechain.source;
@@ -111,14 +111,18 @@ namespace daw {
 		}
 		DropParked();
 
+		// a load blocks, cards should show it 1 frame before
 		bool changed = false;
-		if (!mQueue.empty()) {
-			const DeviceID next = mQueue.front();
-			mQueue.erase(mQueue.begin());
-			Slot& slot = mSlots[next];
-			Load(next, slot);
+		const auto next = std::ranges::find_if(mQueue, [&](DeviceID id) { return mSlots[id].announced; });
+		if (next != mQueue.end()) {
+			const DeviceID id = *next;
+			mQueue.erase(next);
+			Slot& slot = mSlots[id];
+			Load(id, slot);
 			changed = slot.state == State::Running;
 		}
+		for (const DeviceID id : mQueue)
+			mSlots[id].announced = true;
 		const bool idle = seconds - mIdled >= kIdleSeconds || seconds < mIdled;
 		if (idle)
 			mIdled = seconds;
@@ -206,11 +210,16 @@ namespace daw {
 		mEvents.push_back({device, {PluginEvent::Kind::Loaded}});
 	}
 
+	void PluginHost::Wait(Slot& slot) {
+		slot.state = State::Waiting;
+		slot.announced = false;
+	}
+
 	void PluginHost::Retry(DeviceID device) {
 		const auto found = mSlots.find(device);
 		if (found == mSlots.end() || found->second.instance || !found->second.present || found->second.state == State::Waiting)
 			return;
-		found->second.state = State::Waiting;
+		Wait(found->second);
 		mQueue.push_back(device);
 	}
 

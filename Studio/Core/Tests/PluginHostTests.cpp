@@ -25,8 +25,10 @@ namespace daw::test {
 				return host.Update(song.project, seconds);
 			}
 			void Settle() {
-				while (Update()) {
-				}
+				do
+					Update();
+				while (host.IsLoading());
+				Update();
 			}
 			std::string DescribeEvents() {
 				std::string text;
@@ -61,6 +63,8 @@ namespace daw::test {
 		const DeviceID last = stage.Add(stage.song.project->master->id, VST2("Synth"));
 
 		EXPECT_EQ(stage.host.GetState(inside), PluginHost::State::None);
+		EXPECT_FALSE(stage.Update());
+		EXPECT_EQ(stage.host.GetState(inside), PluginHost::State::Waiting);
 		EXPECT_TRUE(stage.Update());
 		EXPECT_EQ(stage.host.GetState(inside), PluginHost::State::Running);
 		EXPECT_EQ(stage.host.GetState(behind), PluginHost::State::Waiting);
@@ -75,6 +79,20 @@ namespace daw::test {
 		EXPECT_FALSE(stage.Update());
 		EXPECT_EQ(stage.DescribeEvents(), "loaded, loaded, loaded");
 		EXPECT_EQ(stage.host.GetState(rack), PluginHost::State::None);
+	}
+
+	TEST(PluginHostTest, ShowsNewPluginsBeforeLoad) {
+		HostSong stage;
+		const TrackID track = stage.song.AddTrack();
+		const DeviceID first = stage.Add(track, VST2("TestVST2"));
+		stage.Update();
+		const Ref<Device> second = MakePluginDevice(MakeRef("TestVST3.vst3"));
+		stage.song.Apply([&](Draft& draft) { edits::InsertDevice(draft, track, 0, second); });
+		stage.Update();
+		EXPECT_EQ(stage.host.GetState(first), PluginHost::State::Running);
+		EXPECT_EQ(stage.host.GetState(second->id), PluginHost::State::Waiting);
+		stage.Update();
+		EXPECT_EQ(stage.host.GetState(second->id), PluginHost::State::Running);
 	}
 
 	TEST(PluginHostTest, LoadsAllForRender) {
@@ -100,8 +118,7 @@ namespace daw::test {
 		const DeviceID gone = stage.Add(track, "TestVST3.vst3", "0123456789ABCDEF0123456789ABCDEF");
 		const DeviceID refused = stage.Add(track, VST2("Synth"));
 		const DeviceID fine = stage.Add(track, VST2("TestVST2"));
-		for (u32 i = 0; i < 4; ++i)
-			stage.Update();
+		stage.Settle();
 		EXPECT_EQ(stage.host.GetState(missing), PluginHost::State::Missing);
 		EXPECT_FALSE(stage.host.GetError(missing).empty());
 		EXPECT_EQ(stage.host.GetState(gone), PluginHost::State::Failed);
@@ -128,12 +145,12 @@ namespace daw::test {
 		hooks.after = [&] { order.push_back("done"); };
 		HostSong stage(std::move(hooks));
 		const DeviceID device = stage.Add(stage.song.AddTrack(), VST2("Moved"));
-		stage.Update();
+		stage.Settle();
 		EXPECT_EQ(stage.host.GetState(device), PluginHost::State::Missing);
 		EXPECT_TRUE(order.empty());
 		known = true;
 		stage.host.RetryMissing();
-		EXPECT_TRUE(stage.Update());
+		stage.Settle();
 		EXPECT_EQ(stage.host.GetState(device), PluginHost::State::Running);
 		EXPECT_EQ(order, (std::vector<std::string>{VST2("TestVST2"), "done"}));
 		EXPECT_EQ(TextPath(stage.host.Find(device)->GetRef().path).filename(), VST2("TestVST2"));
@@ -161,7 +178,7 @@ namespace daw::test {
 		stage.Update(300.0);
 		EXPECT_EQ(PluginExports(MakeRef(VST2("TestVST2"))).log->instances, 0);
 		stage.song.project = before;
-		EXPECT_TRUE(stage.Update());
+		stage.Settle();
 		EXPECT_EQ(stage.host.Find(device)->GetValue(0), 0.25);
 	}
 

@@ -869,15 +869,22 @@ namespace daw {
 		const SequenceID sequence = GetFocus()->sequence;
 		const edits::NoteIDs notes = mWorkspace.notes.Get();
 		const f64 step = GetStep();
+		// presses for the same notes are 1 undo step
+		const auto merge = [&](std::string_view what) {
+			usize key = std::hash<SequenceID>()(sequence);
+			for (const NoteID note : notes)
+				key = key * 31 + std::hash<NoteID>()(note);
+			return std::format("{} {}", what, key);
+		};
 		if (down) {
 			const i32 semitones = (press.key == "Up" ? 1 : -1) * (press.shift ? 12 : 1);
-			mDocument.Apply("Transpose Notes", [&](Draft& draft) { edits::MoveNotes(draft, sequence, notes, 0.0, semitones); }, "roll/transpose");
+			mDocument.Apply("Transpose Notes", [&](Draft& draft) { edits::MoveNotes(draft, sequence, notes, 0.0, semitones); }, merge("transpose"));
 		} else if (press.shift) {
 			const f64 beats = press.key == "Right" ? step : -step;
-			mDocument.Apply("Resize Notes", [&](Draft& draft) { edits::ResizeNotes(draft, sequence, notes, beats, step); }, "roll/resize");
+			mDocument.Apply("Resize Notes", [&](Draft& draft) { edits::ResizeNotes(draft, sequence, notes, beats, step); }, merge("resize"));
 		} else {
 			const f64 beats = press.key == "Right" ? step : -step;
-			mDocument.Apply("Move Notes", [&](Draft& draft) { edits::MoveNotes(draft, sequence, notes, beats, 0); }, "roll/move");
+			mDocument.Apply("Move Notes", [&](Draft& draft) { edits::MoveNotes(draft, sequence, notes, beats, 0); }, merge("move"));
 		}
 		return true;
 	}

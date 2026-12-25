@@ -87,6 +87,7 @@ namespace daw {
 		void AddRows(const std::filesystem::path& path, u32 depth);
 		void Change();
 		void CancelSearch();
+		void SearchAgain();
 
 		Background& mBackground;
 		std::vector<std::filesystem::path> mRoots;

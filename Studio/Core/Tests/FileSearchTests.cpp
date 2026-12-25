@@ -1,9 +1,11 @@
 #include "Base/File.h"
 #include "Base/Text.h"
 #include "Library/FileSearch.h"
+#include "Library/FolderWalk.h"
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <format>
 
 namespace daw::test {
@@ -67,5 +69,32 @@ namespace daw::test {
 
 	TEST_F(FileSearchTest, MissingFolder) {
 		EXPECT_TRUE(FindMovedFiles(mFolder / "Nothing", {"Snare.wav"}).empty());
+	}
+
+	TEST_F(FileSearchTest, SkipsUnreadableFolder) {
+		std::filesystem::path bad = mFolder / "Pack" / "Closed";
+		std::filesystem::path made = bad;
+		std::error_code error;
+		if (std::filesystem::path::preferred_separator == '\\') {
+			made = "\\\\?\\";
+			made += bad;
+			std::filesystem::create_directory(made);
+			for (std::filesystem::path deep = made; deep.native().size() < 330;)
+				std::filesystem::create_directory(deep /= std::string(60, 'n'));
+		} else {
+			std::filesystem::create_directory(bad);
+			std::filesystem::permissions(bad, std::filesystem::perms::none);
+		}
+		std::vector<std::string> names;
+		EXPECT_TRUE(WalkFolder(mFolder, [&](const std::filesystem::directory_entry& entry, bool isFolder) {
+			if (!isFolder)
+				names.push_back(PathText(entry.path().filename()));
+			return Walk::Enter;
+		}));
+		std::ranges::sort(names);
+		EXPECT_EQ(names, (std::vector<std::string>{"Größe.flac", "Kick.wav", "Kick.wav", "Snare.wav", "kick.WAV"}));
+		EXPECT_FALSE(WalkFolder(mFolder, [](const std::filesystem::directory_entry&, bool) { return Walk::Stop; }));
+		std::filesystem::permissions(made, std::filesystem::perms::owner_all, error);
+		std::filesystem::remove_all(made, error);
 	}
 }

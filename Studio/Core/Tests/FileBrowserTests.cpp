@@ -152,5 +152,36 @@ namespace daw::test {
 		mBackground.Drain();
 		EXPECT_EQ(mBrowser.GetRows().size(), FileBrowser::kMaxFound);
 		EXPECT_TRUE(mBrowser.IsCut());
+		EXPECT_TRUE(std::ranges::is_sorted(mBrowser.GetRows(), IsNameBefore, &FileBrowser::Row::name));
+	}
+
+	TEST_F(BrowserTest, SearchFollowsRoots) {
+		mBrowser.SetSearch("snare");
+		EXPECT_EQ(GetRows(), "Snare 1.mid|Snare.flac|");
+		mBrowser.AddRoot(mFolder / "Drums");
+		EXPECT_EQ(GetRows(), "Snare 1.mid|Snare.flac|");
+		mBrowser.RemoveRoot(mFolder);
+		EXPECT_EQ(GetRows(), "Snare 1.mid|Snare.flac|");
+		mBrowser.RemoveRoot(mFolder / "Drums");
+		EXPECT_EQ(GetRows(), "");
+	}
+
+	TEST_F(BrowserTest, SearchSkipsHiddenFiles) {
+		std::filesystem::create_directories(mFolder / ".Trash");
+		for (const char* file : {".Snare.wav", ".Trash/Snare 2.wav"})
+			ASSERT_TRUE(WriteFileAtomic(mFolder / file, "x"));
+		mBrowser.SetSearch("snare");
+		EXPECT_EQ(GetRows(), IsHidden(mFolder / ".Trash") ? "Snare 1.mid|Snare.flac|" : ".Snare.wav|Snare 1.mid|Snare 2.wav|Snare.flac|");
+	}
+
+	TEST_F(BrowserTest, SearchIgnoresCase) {
+		for (const char* file : {"Über.wav", "Бас.wav"})
+			ASSERT_TRUE(WriteFileAtomic(mFolder / TextPath(file), "x"));
+		for (const char* text : {"über", "ÜBER"}) {
+			mBrowser.SetSearch(text);
+			EXPECT_EQ(GetRows(), "Über.wav|");
+		}
+		mBrowser.SetSearch("бас");
+		EXPECT_EQ(GetRows(), "Бас.wav|");
 	}
 }

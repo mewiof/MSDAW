@@ -2,9 +2,11 @@
 
 #include "Base/File.h"
 #include "Base/Text.h"
+#include "Library/FolderWalk.h"
 
 #include <algorithm>
 #include <array>
+#include <unordered_set>
 
 namespace daw {
 	static constexpr std::array<std::string_view, 8> kAudioExtensions = {".wav", ".flac", ".mp3", ".ogg", ".aif", ".aiff", ".aifc", ".wave"};
@@ -90,12 +92,15 @@ namespace daw {
 		if (IsRoot(path))
 			return;
 		mRoots.push_back(path);
+		SearchAgain();
 		Change();
 	}
 
 	void FileBrowser::RemoveRoot(const std::filesystem::path& path) {
-		if (std::erase(mRoots, path) > 0)
-			Change();
+		if (std::erase(mRoots, path) == 0)
+			return;
+		SearchAgain();
+		Change();
 	}
 
 	FileBrowser::Listing FileBrowser::Read(const std::filesystem::path& path) {
@@ -160,8 +165,7 @@ namespace daw {
 			else
 				folder.known = false;
 		}
-		if (!mSearch.empty())
-			SetSearch(std::exchange(mSearch, {}));
+		SearchAgain();
 		Change();
 	}
 
@@ -209,28 +213,47 @@ namespace daw {
 		return mRows;
 	}
 
+	static char16_t FoldLetter(char16_t c) {
+		const auto isIn = [&](char16_t first, char16_t last) { return c >= first && c <= last; };
+		if (isIn(u'A', u'Z') || (isIn(u'\u00C0', u'\u00DE') && c != u'\u00D7') || isIn(u'\u0391', u'\u03A9') || isIn(u'\u0410', u'\u042F'))
+			return (char16_t)(c + 32);
+		if (isIn(u'\u0400', u'\u040F'))
+			return (char16_t)(c + 80);
+		if (isIn(u'\u0100', u'\u0137') || isIn(u'\u014A', u'\u0177'))
+			return (char16_t)(c | 1);
+		return isIn(u'\u0139', u'\u0148') || isIn(u'\u0179', u'\u017E') ? (char16_t)(c + (c & 1)) : c;
+	}
+
+	static std::string FoldCase(std::string_view text) {
+		std::u16string wide = ToUTF16(text);
+		std::ranges::transform(wide, wide.begin(), FoldLetter);
+		return ToUTF8(wide);
+	}
+
 	FileBrowser::Listing FileBrowser::Find(const std::vector<std::filesystem::path>& roots, const std::vector<std::string>& words, const std::atomic<bool>& cancel) {
 		Listing listing;
+		std::unordered_set<std::string> keys;
+		for (const std::filesystem::path& root : roots)
+			keys.insert(GetFolderKey(root));
+		const auto visit = [&](const std::filesystem::directory_entry& entry, bool isFolder) {
+			if (cancel.load(std::memory_order_relaxed))
+				return Walk::Stop;
+			if (isFolder)
+				return IsHidden(entry.path()) || keys.contains(GetFolderKey(entry.path())) ? Walk::Skip : Walk::Enter;
+			const std::optional<FileKind> kind = ClassifyFile(entry.path());
+			const std::string name = kind ? PathText(entry.path().filename()) : std::string();
+			std::error_code type;
+			if (!kind || !HasWords(FoldCase(name), words) || entry.is_directory(type) || IsHidden(entry.path()))
+				return Walk::Skip;
+			listing.cut = listing.entries.size() == kMaxFound;
+			if (listing.cut)
+				return Walk::Stop;
+			listing.entries.push_back({entry.path(), name, *kind});
+			return Walk::Skip;
+		};
 		for (const std::filesystem::path& root : roots) {
-			std::error_code error;
-			std::filesystem::recursive_directory_iterator iterator(root, std::filesystem::directory_options::skip_permission_denied, error);
-			for (; !error && iterator != std::filesystem::recursive_directory_iterator(); iterator.increment(error)) {
-				if (cancel.load(std::memory_order_relaxed))
-					return listing;
-				const std::optional<FileKind> kind = ClassifyFile(iterator->path());
-				std::error_code type;
-				if (!kind || iterator->is_directory(type))
-					continue;
-				const std::string name = PathText(iterator->path().filename());
-				const std::string folded = Lower(name);
-				if (!HasWords(folded, words))
-					continue;
-				if (listing.entries.size() == kMaxFound) {
-					listing.cut = true;
-					return listing;
-				}
-				listing.entries.push_back({iterator->path(), name, *kind});
-			}
+			if (!WalkFolder(root, visit))
+				break;
 		}
 		std::ranges::sort(listing.entries, [](const Entry& a, const Entry& b) { return IsNameBefore(a.name, b.name); });
 		return listing;
@@ -240,6 +263,11 @@ namespace daw {
 		if (mSearching)
 			mSearching->store(true, std::memory_order_relaxed);
 		mSearching = nullptr;
+	}
+
+	void FileBrowser::SearchAgain() {
+		if (!mSearch.empty())
+			SetSearch(std::exchange(mSearch, {}));
 	}
 
 	void FileBrowser::SetSearch(std::string text) {
@@ -254,7 +282,7 @@ namespace daw {
 		if (mSearch.empty())
 			return;
 		mSearching = std::make_shared<std::atomic<bool>>(false);
-		mBackground.Run([roots = mRoots, words = SplitWords(mSearch), cancel = mSearching] { return Find(roots, words, *cancel); },
+		mBackground.Run([roots = mRoots, words = SplitWords(FoldCase(mSearch)), cancel = mSearching] { return Find(roots, words, *cancel); },
 						[this, alive = std::weak_ptr(mAlive), search = std::weak_ptr(mSearching)](Listing listing) {
 							if (alive.expired() || search.lock() != mSearching || !mSearching)
 								return;

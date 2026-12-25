@@ -1,6 +1,7 @@
 #include "Library/FileSearch.h"
 
 #include "Base/Text.h"
+#include "Library/FolderWalk.h"
 
 #include <map>
 #include <system_error>
@@ -33,21 +34,20 @@ namespace daw {
 			wanted.emplace(Lower(PathText(TextPath(missing[i]).filename())), i);
 		std::vector<Best> best(missing.size());
 
-		std::error_code error;
-		const auto options = std::filesystem::directory_options::skip_permission_denied;
-		for (std::filesystem::recursive_directory_iterator entry(folder, options, error), end; !error && entry != end; entry.increment(error)) {
+		WalkFolder(folder, [&](const std::filesystem::directory_entry& entry, bool) {
 			if (cancel && cancel->load(std::memory_order_relaxed))
-				break;
-			const auto [first, last] = wanted.equal_range(Lower(PathText(entry->path().filename())));
+				return Walk::Stop;
+			const auto [first, last] = wanted.equal_range(Lower(PathText(entry.path().filename())));
 			std::error_code failed;
-			if (first == last || !entry->is_regular_file(failed))
-				continue;
+			if (first == last || !entry.is_regular_file(failed))
+				return Walk::Enter;
 			for (auto name = first; name != last; ++name) {
-				const u32 score = CountCommonEnd(TextPath(missing[name->second]), entry->path());
+				const u32 score = CountCommonEnd(TextPath(missing[name->second]), entry.path());
 				if (score > best[name->second].score)
-					best[name->second] = {entry->path(), score};
+					best[name->second] = {entry.path(), score};
 			}
-		}
+			return Walk::Enter;
+		});
 
 		std::vector<MovedFile> found;
 		for (usize i = 0; i < missing.size(); ++i) {

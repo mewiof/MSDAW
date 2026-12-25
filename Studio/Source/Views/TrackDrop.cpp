@@ -16,6 +16,8 @@ namespace daw {
 		if (item.device || item.files.size() != 1)
 			return item.device;
 		const std::filesystem::path& file = item.files.front();
+		if (ClassifyFile(file))
+			return nullptr;
 		if (const ScannedFile* known = mSession.GetCatalog().Find(PathText(file)); known && !known->plugins.empty())
 			return MakePluginDevice(known->plugins.front().ref);
 		const PluginFileKind kind = InspectPluginFile(ResolvePluginPath(file));

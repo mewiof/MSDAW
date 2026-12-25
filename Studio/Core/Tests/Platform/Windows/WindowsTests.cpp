@@ -83,6 +83,10 @@ namespace daw::test {
 		std::filesystem::remove_all(root);
 	}
 
+	TEST(WindowsScan, LooksIntoFolderOfUser) {
+		EXPECT_TRUE(std::ranges::any_of(GetPluginFolders(), [](const std::string& folder) { return folder.ends_with("\\Programs\\Common\\VST3"); }));
+	}
+
 	TEST(WindowsFile, WaitsForOtherApps) {
 		const std::filesystem::path path = std::filesystem::temp_directory_path() / std::format("MSDAWBusy{}.txt", GetCurrentProcessId());
 		ASSERT_TRUE(WriteFileAtomic(path, "old"));

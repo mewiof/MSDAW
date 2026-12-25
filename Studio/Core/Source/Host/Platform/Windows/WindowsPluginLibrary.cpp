@@ -1,5 +1,7 @@
 #include "Host/PluginLibrary.h"
 
+#include "Base/Text.h"
+
 #include <algorithm>
 #include <array>
 #include <format>
@@ -8,6 +10,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <shlobj.h>
 
 namespace daw {
 	namespace {
@@ -103,7 +106,12 @@ namespace daw {
 	}
 
 	std::vector<std::string> GetPluginFolders() {
-		return {"C:\\Program Files\\VSTPlugins", "C:\\Program Files (x86)\\VSTPlugins", "C:\\Program Files\\Steinberg\\VSTPlugins", "C:\\Program Files\\Common Files\\VST3"};
+		std::vector<std::string> folders = {"C:\\Program Files\\VSTPlugins", "C:\\Program Files (x86)\\VSTPlugins", "C:\\Program Files\\Steinberg\\VSTPlugins", "C:\\Program Files\\Common Files\\VST3"};
+		wchar_t* common = nullptr;
+		if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_UserProgramFilesCommon, KF_FLAG_DONT_VERIFY, nullptr, &common)))
+			folders.push_back(PathText(std::filesystem::path(common) / "VST3"));
+		CoTaskMemFree(common);
+		return folders;
 	}
 
 	std::optional<LibraryFile> ReadLibraryFile(const std::filesystem::path& path) {

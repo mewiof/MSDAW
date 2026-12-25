@@ -161,22 +161,36 @@ namespace daw::test {
 		const Stereo in = MakeSine(4800, 100.0, 0.5);
 		rig.Run(in);
 		const f64 allowed = 0.5 * dsp::kTau * 100.0 / 48000.0 * 2.0;
-		const auto steepest = [](const Stereo& signal) {
-			f64 step = 0.0;
-			for (usize i = 1; i < signal.GetFrames(); ++i)
-				step = std::max(step, (f64)std::abs(signal.left[i] - signal.left[i - 1]));
-			return step;
-		};
 		rig.Set("On 4A", 1.0);
 		const Stereo cut = rig.Run(in);
-		EXPECT_LT(steepest(cut), allowed);
+		EXPECT_LT(GetSteepest(cut.left), allowed);
 		EXPECT_LT(GetLevel(cut.left, 2400), 0.001);
 		rig.Set("Type 4A", eqeight::HighCut12);
 		const Stereo open = rig.Run(in);
-		EXPECT_LT(steepest(open), allowed);
+		EXPECT_LT(GetSteepest(open.left), allowed);
 		EXPECT_NEAR(GetLevel(open.left, 2400), 0.5, 0.02);
 		rig.Set("On 4A", 0.0);
-		EXPECT_LT(steepest(rig.Run(in)), allowed);
+		EXPECT_LT(GetSteepest(rig.Run(in).left), allowed);
+	}
+
+	TEST(EQEight, SplitBandSwitchDoesntClick) {
+		for (const u32 mode : {eqeight::LeftRight, eqeight::MidSide}) {
+			Curve curve(eqeight::LowCut48, 2000.0);
+			curve.Set(1, eqeight::Type, eqeight::LowCut48);
+			curve.Set(1, eqeight::Frequency, 2000.0);
+			curve.Set(1, eqeight::On, 1.0);
+			curve.values[eqeight::Mode] = mode;
+			Rig rig = curve.MakeRig();
+			Stereo in = MakeSine(4800, 100.0, 0.5);
+			std::fill(in.right.begin(), in.right.end(), 0.0f);
+			std::vector<f32> all = rig.Run(in).left;
+			for (const auto& [id, value] : {std::pair("On 4A", 0.0), std::pair("On 4A", 1.0), std::pair("Type 4A", (f64)eqeight::HighCut12), std::pair("On 4B", 0.0)}) {
+				rig.Set(id, value);
+				const Stereo out = rig.Run(in);
+				all.insert(all.end(), out.left.begin(), out.left.end());
+			}
+			EXPECT_LT(GetSteepest(all, 4800), 0.5 * dsp::kTau * 100.0 / 48000.0 * 2.0) << mode;
+		}
 	}
 
 	TEST(EQEight, MovedBandReachesTarget) {

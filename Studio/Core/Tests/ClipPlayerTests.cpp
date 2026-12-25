@@ -21,13 +21,6 @@ namespace daw::test {
 			return noise;
 		}
 
-		f64 GetSteepest(const std::vector<f32>& samples, usize from = 1) {
-			f64 steepest = 0.0;
-			for (usize i = std::max<usize>(from, 1); i < samples.size(); ++i)
-				steepest = std::max(steepest, (f64)std::abs(samples[i] - samples[i - 1]));
-			return steepest;
-		}
-
 		f64 GetResidue(const std::vector<f32>& samples, usize from, usize count, f64 hertz) {
 			f64 sine = 0.0;
 			f64 cosine = 0.0;

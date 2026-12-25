@@ -42,6 +42,10 @@ namespace daw {
 		return shape;
 	}
 
+	static __m128d MakeMask(bool first, bool second) {
+		return _mm_castsi128_pd(_mm_set_epi64x(second ? -1 : 0, first ? -1 : 0));
+	}
+
 	static __m128d CrossOver(__m128d pair) {
 		const __m128d swapped = _mm_shuffle_pd(pair, pair, 1);
 		return _mm_unpacklo_pd(_mm_add_pd(pair, swapped), _mm_sub_pd(pair, swapped));
@@ -114,7 +118,7 @@ namespace daw {
 	}
 
 	void EQEightProcessor::Forget(u32 set, u32 index) {
-		const __m128d keep = _mm_castsi128_pd(_mm_set_epi64x(GetSet(1) == set ? 0 : -1, GetSet(0) == set ? 0 : -1));
+		const __m128d keep = MakeMask(GetSet(0) != set, GetSet(1) != set);
 		for (u32 section = 0; section < eqeight::kMaxSections; ++section) {
 			mMemory[index].z1[section] = _mm_and_pd(mMemory[index].z1[section], keep);
 			mMemory[index].z2[section] = _mm_and_pd(mMemory[index].z2[section], keep);
@@ -195,8 +199,15 @@ namespace daw {
 				const Band& second = mBands[GetSet(1)][index];
 				const u32 firstCount = first.IsHeard() ? first.sectionCount : 0;
 				const u32 secondCount = second.IsHeard() ? second.sectionCount : 0;
-				for (u32 section = 0; section < std::max(firstCount, secondCount); ++section)
-					act(at++, section < firstCount ? first.sections[section] : dsp::Biquad(), section < secondCount ? second.sections[section] : dsp::Biquad(), mMemory[index].z1[section], mMemory[index].z2[section]);
+				for (u32 section = 0; section < std::max(firstCount, secondCount); ++section) {
+					__m128d& z1 = mMemory[index].z1[section];
+					__m128d& z2 = mMemory[index].z2[section];
+					// a channel without this section passes audio, what its last filter left would click
+					const __m128d keep = MakeMask(section < firstCount, section < secondCount);
+					z1 = _mm_and_pd(z1, keep);
+					z2 = _mm_and_pd(z2, keep);
+					act(at++, section < firstCount ? first.sections[section] : dsp::Biquad(), section < secondCount ? second.sections[section] : dsp::Biquad(), z1, z2);
+				}
 			}
 			length = at;
 		};

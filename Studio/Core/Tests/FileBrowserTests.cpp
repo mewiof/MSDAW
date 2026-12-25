@@ -114,6 +114,21 @@ namespace daw::test {
 		EXPECT_EQ(GetRows(), GetRoot() + "Bass|");
 		mBrowser.RemoveRoot(mFolder);
 		EXPECT_EQ(GetRows(), "Bass|");
+		EXPECT_FALSE(mBrowser.AddRoot(mFolder / "Bass" / ""));
+		EXPECT_TRUE(mBrowser.IsRoot(mFolder / "Bass" / ""));
+	}
+
+	TEST_F(BrowserTest, RestoresMissingRoots) {
+		const std::filesystem::path drive = mFolder / "Unplugged";
+		EXPECT_FALSE(mBrowser.AddRoot(drive));
+		mBrowser.RestoreRoot(drive);
+		mBrowser.RestoreRoot(drive);
+		mBrowser.SetOpen(drive, true);
+		EXPECT_EQ(GetRows(), GetRoot() + "Unplugged|");
+		EXPECT_TRUE(mBrowser.GetRows()[1].missing);
+		std::filesystem::create_directories(drive / "Loops");
+		mBrowser.Refresh();
+		EXPECT_EQ(GetRows(), GetRoot() + "Unplugged|>Loops|");
 	}
 
 	TEST_F(BrowserTest, SearchMatchesAllWords) {

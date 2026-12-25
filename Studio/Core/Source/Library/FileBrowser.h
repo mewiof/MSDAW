@@ -46,6 +46,8 @@ namespace daw {
 
 		const std::vector<std::filesystem::path>& GetRoots() const { return mRoots; }
 		bool AddRoot(const std::filesystem::path& path);
+		// can be missing (unplugged drive)
+		void RestoreRoot(const std::filesystem::path& path);
 		void RemoveRoot(const std::filesystem::path& path);
 		bool IsRoot(const std::filesystem::path& path) const;
 

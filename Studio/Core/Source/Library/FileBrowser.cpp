@@ -67,17 +67,30 @@ namespace daw {
 		++mRevision;
 	}
 
+	static std::string GetFolderKey(const std::filesystem::path& path) {
+		std::string key = MakePathKey(PathText(path));
+		while (key.size() > 1 && key.ends_with('/'))
+			key.pop_back();
+		return key;
+	}
+
 	bool FileBrowser::IsRoot(const std::filesystem::path& path) const {
-		return std::ranges::find(mRoots, path) != mRoots.end();
+		return std::ranges::find(mRoots, GetFolderKey(path), GetFolderKey) != mRoots.end();
 	}
 
 	bool FileBrowser::AddRoot(const std::filesystem::path& path) {
 		std::error_code error;
 		if (IsRoot(path) || !std::filesystem::is_directory(path, error))
 			return false;
+		RestoreRoot(path);
+		return true;
+	}
+
+	void FileBrowser::RestoreRoot(const std::filesystem::path& path) {
+		if (IsRoot(path))
+			return;
 		mRoots.push_back(path);
 		Change();
-		return true;
 	}
 
 	void FileBrowser::RemoveRoot(const std::filesystem::path& path) {

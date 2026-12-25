@@ -158,7 +158,7 @@ namespace daw {
 	FileList::FileList(Studio& studio, ElementHandle parent) : LibraryList(studio, parent) {
 		TakeDrops();
 		for (const std::string& folder : mPreferences.libraryFolders) {
-			mBrowser.AddRoot(TextPath(folder));
+			mBrowser.RestoreRoot(TextPath(folder));
 			mBrowser.SetOpen(TextPath(folder), true);
 		}
 	}

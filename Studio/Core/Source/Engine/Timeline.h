@@ -48,15 +48,22 @@ namespace daw {
 		const TimelineEntry& At(u64 clock) const { return Get(Find(clock)); }
 		const TimelineEntry& GetLast() const { return Get(mCount - 1); }
 
+		// what played at the old tempo doesn't run 1:1 in new frames, 1 entry per step stays close
 		template <typename Convert>
-		void Renumber(Convert&& convert) {
-			for (u32 i = 0; i < mCount; ++i)
-				Edit(i).frame = convert(Get(i).frame);
+		void Renumber(u64 clock, u32 frames, Convert&& convert) {
+			const Timeline before = *this;
+			const u32 step = std::max(frames / (kCapacity / 2), kSmallestStep);
+			Clear();
+			before.ForEach(clock, frames, [&](const TimelineEntry& entry, u32 from, u32 to) {
+				for (u32 at = from; at < to; at += step)
+					Add({clock + at, convert(entry.GetFrame(clock + at)), entry.playing, entry.jumped && entry.clock == clock + at});
+			});
 		}
 
 		void Clear() { mCount = 0; }
 	private:
 		static constexpr u32 kCapacity = 128;
+		static constexpr u32 kSmallestStep = 256;
 
 		const TimelineEntry& Get(u32 index) const { return mEntries[(mFirst + index) % kCapacity]; }
 		TimelineEntry& Edit(u32 index) { return mEntries[(mFirst + index) % kCapacity]; }

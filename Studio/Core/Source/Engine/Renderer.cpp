@@ -47,7 +47,8 @@ namespace daw {
 		const i64 frame = mFrame;
 		if (before && (before->tempo != plan->tempo || before->sampleRate != plan->sampleRate)) {
 			const auto convert = [&](i64 at) { return plan->tempo->GetFrame(before->tempo->GetBeatAtFrame(at, before->sampleRate), plan->sampleRate); };
-			mTimeline.Renumber(convert);
+			const u32 late = std::max(before->latency, plan->latency);
+			mTimeline.Renumber(mClock - late, late, convert);
 			mFrame = convert(mFrame);
 			if (frame < before->loopEndFrame && plan->loopEnd == before->loopEnd)
 				mFrame = std::min(mFrame, plan->loopEndFrame - 1);

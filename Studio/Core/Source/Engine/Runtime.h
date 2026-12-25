@@ -10,8 +10,10 @@
 #include "Engine/NoteStream.h"
 #include "Model/Param.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <limits>
 #include <memory>
 #include <vector>
@@ -34,19 +36,19 @@ namespace daw {
 	};
 
 	struct ControlRuntime {
-		static constexpr u32 kHistory = 1024;
+		explicit ControlRuntime(u32 ticks) : history(std::bit_ceil(ticks)) {}
 
-		std::array<f64, kHistory> history{};
+		std::vector<f64> history;
 		u64 lastTick = 0;
 		std::atomic<f64> live{0.0};
 
 		void Set(u64 tick, f64 value) {
 			if (tick != lastTick + 1)
-				history.fill(value);
-			history[tick % kHistory] = value;
+				std::fill(history.begin(), history.end(), value);
+			history[tick & (history.size() - 1)] = value;
 			lastTick = tick;
 		}
-		f64 Get(u64 tick, u32 back) const { return history[(tick - std::min(back, kHistory - kBlockFrames / kControlFrames)) % kHistory]; }
+		f64 Get(u64 tick, u32 back) const { return history[(tick - back) & (history.size() - 1)]; }
 	};
 
 	class Presence {

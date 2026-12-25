@@ -91,6 +91,17 @@ namespace daw::test {
 		EXPECT_NEAR((f64)(plugin.changes.back().clock - start), 1.001 * kBeat, 32.0);
 	}
 
+	TEST(Control, AutomationFollowsLongLatency) {
+		Desk stage;
+		stage.AddPlugin(stage.track, "Gain", 66560);
+		stage.Draw(stage.volume, {{4.0, 0.0}, {4.001, kMinVolumeDb}});
+		stage.Update();
+		stage.Play();
+		const Stereo out = stage.Render(66560 + 5 * kBeat);
+		EXPECT_EQ(out.left[66560 + 4 * kBeat - 64], 0.5f);
+		EXPECT_EQ(out.left[66560 + 4 * kBeat + 128], 0.0f);
+	}
+
 	TEST(Control, PluginsOnlyGetChangedValues) {
 		Desk stage;
 		const DeviceID device = stage.AddPlugin(stage.track, "Gain");

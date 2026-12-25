@@ -11,6 +11,7 @@ namespace daw {
 		constexpr f64 kEdgeOutSeconds = 0.002;
 		constexpr u32 kEdgeInFrames = 16;
 		constexpr i64 kShortestLoop = 64;
+		constexpr u32 kShortestHistory = 1024;
 
 		Alignment Align(std::shared_ptr<dsp::DelayLine>& line, u32 channels, u32 frames) {
 			if (frames > 0 && (!line || line->GetMaximumDelay() < frames)) {
@@ -129,6 +130,9 @@ namespace daw {
 		for (u32 i = 0; i < mPlan->tracks.size(); ++i)
 			BuildTrack(i);
 		mPlan->latency = mLatencies[mPlan->output] + mPlan->tracks[mPlan->output].output.frames;
+		const u32 latest = *std::max_element(mLatencies.begin(), mLatencies.end());
+		for (ControlSlot& slot : mPlan->slots)
+			slot.runtime = mCompiler.GetControl(slot.param, latest);
 		mPlan->waiting = std::vector<std::atomic<u32>>(mPlan->tracks.size());
 		mPlan->ready = std::vector<std::atomic<i32>>(mPlan->tracks.size());
 		return std::move(mPlan);
@@ -285,11 +289,9 @@ namespace daw {
 		if (!isNew)
 			return index;
 		ControlEntry& entry = mCompiler.mControls[param];
-		if (!entry.runtime)
-			entry.runtime = std::make_shared<ControlRuntime>();
 		entry.serial = mPlan->serial;
 		entry.driver = driver->second.target ? ParamDriver::Modulator : driver->second.mapping ? ParamDriver::Macro : ParamDriver::Automation;
-		mPlan->slots.push_back({param, entry.runtime, entry.runtime->live.load(std::memory_order_relaxed)});
+		mPlan->slots.push_back({param, nullptr, entry.runtime ? entry.runtime->live.load(std::memory_order_relaxed) : 0.0});
 		mSlotsOfOwner[param.owner.value].push_back(index);
 
 		ControlStep step;
@@ -593,6 +595,17 @@ namespace daw {
 			entry.runtime = MakeDeviceRuntime(device, std::move(processor));
 		}
 		return entry;
+	}
+
+	std::shared_ptr<ControlRuntime> PlanCompiler::GetControl(const ParamRef& param, u32 latency) {
+		std::shared_ptr<ControlRuntime>& runtime = mControls[param].runtime;
+		const u32 ticks = (latency + 2 * kBlockFrames) / kControlFrames;
+		if (!runtime || runtime->history.size() < ticks) {
+			auto longer = std::make_shared<ControlRuntime>(std::max(ticks + ticks / 2, kShortestHistory));
+			longer->live.store(runtime ? runtime->live.load(std::memory_order_relaxed) : 0.0, std::memory_order_relaxed);
+			runtime = std::move(longer);
+		}
+		return runtime;
 	}
 
 	void PlanCompiler::SetSampleRate(f64 sampleRate) {

@@ -201,6 +201,28 @@ namespace daw::test {
 		EXPECT_EQ(stage.GetSynth().Describe(), "60 on 0, 60 off 96000, 62 on 144000, 62 off 192000");
 	}
 
+	TEST(Sequencer, TempoChangeKeepsPastPositions) {
+		Lane stage;
+		stage.AddPlugin(stage.track, "Gain", 4800);
+		const DeviceID late = stage.AddPlugin(stage.track, "Gain");
+		stage.Update();
+		stage.Play();
+		stage.Render(20 * kBeat);
+		for (const f64 bpm : {125.0, 60.0, 180.0}) {
+			stage.song.Apply([&](Draft& draft) { draft.EditProject().bpm = bpm; });
+			stage.Update();
+			stage.Render(9600);
+		}
+		f64 before = 0.0;
+		for (const PlayState& play : stage.Get(late).positions) {
+			if (!play.playing)
+				continue;
+			EXPECT_NEAR(play.beat, before, 0.05);
+			before = play.beat;
+		}
+		EXPECT_GT(before, 20.5);
+	}
+
 	TEST(Sequencer, NotesFollowTempoCurve) {
 		Lane stage;
 		const ParamRef tempo = {stage.song.project->master->id, (ParamKey)MixerParam::BPM, "BPM"};

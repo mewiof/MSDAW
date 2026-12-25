@@ -100,6 +100,7 @@ namespace daw {
 		std::shared_ptr<const ClipProgram> GetProgram(const Project& project, const Ref<Clip>& clip, const std::shared_ptr<const TempoMap>& tempo);
 		std::shared_ptr<DeviceRuntime> MakeDeviceRuntime(const Device& device, std::shared_ptr<Processor> processor) const;
 		DeviceEntry& GetDevice(const Device& device);
+		std::shared_ptr<ControlRuntime> GetControl(const ParamRef& param, u32 latency);
 
 		Sources mSources;
 		f64 mSampleRate = 48000.0;

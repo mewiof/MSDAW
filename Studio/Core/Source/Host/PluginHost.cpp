@@ -51,6 +51,8 @@ namespace daw {
 				Restore(slot);
 			if (slot.instance)
 				slot.instance->UseSidechain(slot.listens);
+			if (replaced || (slot.instance && slot.left > 0.0))
+				mEvents.push_back({device.id, {PluginEvent::Kind::Params}});
 			if (slot.state == State::Waiting)
 				mQueue.push_back(device.id);
 		});

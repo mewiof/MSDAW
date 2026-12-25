@@ -84,6 +84,32 @@ namespace daw::test {
 		EXPECT_NEAR(rig.GetValue(device, 1), 0.5, kClose);
 	}
 
+	HIDDEN_TEST(PluginEdits, EditsGoOnAfterDeleteAndUndo) {
+		for (const std::string& file : kFiles) {
+			SCOPED_TRACE(file);
+			SessionRig rig;
+			const DeviceID device = rig.AddPlugin(rig.AddTrack(), file);
+			rig.Settle();
+			rig.Apply([&](Draft& draft) { edits::RemoveDevices(draft, {device}); });
+			rig.Tick(4);
+			rig.GetDocument().Undo();
+			rig.Tick(4);
+			const usize step = rig.GetStep();
+			rig.Do(device, TestPluginAct::Begin, 1);
+			rig.Do(device, TestPluginAct::Edit, 1, 0.9);
+			rig.Do(device, TestPluginAct::End, 1);
+			rig.Tick(4);
+			EXPECT_EQ(rig.GetStep(), step + 1);
+			EXPECT_NEAR(rig.GetValue(device, 1), 0.9, kClose);
+			EXPECT_NEAR(rig.GetPlugin(device).GetValue(1), 0.9, kClose);
+			rig.session.GetControls().Set(rig.GetParam(device, 0), 0.25);
+			rig.Tick(4);
+			rig.GetDocument().Undo();
+			rig.Tick(4);
+			EXPECT_NEAR(rig.GetPlugin(device).GetValue(0), 1.0, kClose);
+		}
+	}
+
 	HIDDEN_TEST(PluginEdits, PresetAddsNoStep) {
 		for (const std::string& file : kFiles) {
 			SCOPED_TRACE(file);

@@ -178,6 +178,7 @@ VST2 (separate ABI declaration) + VST3 behind `PluginInstance` (parameters, stat
 - `Update` places containers -> `Kit::Settle` (layout) -> their contents. Without it boxes are from the last frame
 - Menu actions run in `OnLateUpdate` (`Studio::Later`, menu is closed by then). `Life::Guard` drops them if the owner is gone
 - Views refresh after each key that ran something (`Studio::onRefresh`). The next key can come in the same frame
+- `StudioApp` applies cursor shapes + `KeepMouse` (the engine does it only for the editor's windows)
 - Controls use a `ValueSource` (a parameter or a number behind functions)
 - `TimeCanvas` = ruler/grid/zoom/scrolling/playhead of the arrangement + piano roll
 - `Mapper` (picks controls for macros/modulators) + `Readouts` (analyzers) belong to the session (not to cards)

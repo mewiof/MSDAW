@@ -21,6 +21,7 @@ namespace daw {
 		void OnLateUpdate() override;
 	private:
 		void Refresh();
+		void ShowCursor();
 		void OnFilesDropped(const FilesDroppedEvent& event);
 
 		std::unique_ptr<Studio> mStudio;

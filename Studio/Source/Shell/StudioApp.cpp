@@ -99,6 +99,7 @@ namespace daw {
 			mStudio->GetFlow().Exit();
 		mStudio->HandleClicks();
 		Refresh();
+		ShowCursor();
 	}
 
 	void StudioApp::Refresh() {
@@ -106,6 +107,17 @@ namespace daw {
 		mOutput.Update(mStudio->GetSeconds());
 		mShell->SetAudioRunning(mOutput.IsRunning());
 		mShell->Update();
+	}
+
+	void StudioApp::ShowCursor() {
+#ifndef MSDAW_CONSOLE
+		// the engine does this for the editor's windows only
+		mStudio->GetKit().Settle();
+		if (const Handle<Window> window = mStudio->GetWindow(); window.IsValid()) {
+			window->SetCursor(mStudio->GetKit().GetContext().GetDesiredCursor());
+			window->SetCursorMode(mStudio->GetKit().GetContext().GetPointerClaimMode());
+		}
+#endif
 	}
 }
 

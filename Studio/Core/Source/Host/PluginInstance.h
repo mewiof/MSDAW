@@ -112,6 +112,7 @@ namespace daw {
 
 		virtual Status ApplyState(const PluginState& state) = 0;
 		virtual void Restart() = 0;
+		void RestartRunning();
 
 		virtual void OnUpdate() = 0;
 

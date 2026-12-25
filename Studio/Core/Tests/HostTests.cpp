@@ -342,6 +342,16 @@ namespace daw::test {
 		EXPECT_EQ(silent, 0u);
 	}
 
+	TEST_P(HostBothTest, RestartDoesntRepeat) {
+		HostRig rig(GetParam());
+		rig.Do(TestPluginAct::Nag);
+		rig.Do(TestPluginAct::SetLatency, 0, 64.0);
+		const i32 before = rig.log->starts;
+		for (u32 i = 0; i < 10; ++i)
+			rig.plugin->Update();
+		EXPECT_EQ(rig.log->starts, before + 1);
+	}
+
 	TEST_P(HostBothTest, SilentBeforeSetup) {
 		Status status;
 		HostRig rig(GetParam());

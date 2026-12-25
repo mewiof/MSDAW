@@ -81,7 +81,8 @@ enum class TestPluginAct : std::int32_t {
 	Shuffle,
 	Touch,
 	Resize,
-	Thump
+	Thump,
+	Nag,
 };
 
 using TestPluginGetLog = TestPluginLog* (*)();

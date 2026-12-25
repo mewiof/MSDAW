@@ -331,16 +331,13 @@ namespace daw {
 		SizeBuffers();
 		Resume();
 		mLatency = (u32)std::max(mEffect->initialDelay, 0);
+		// some plugins request a restart here again (endless loop)
+		mWantsRestart.store(false, std::memory_order_release);
 	}
 
 	void VST2Plugin::OnUpdate() {
-		if (mWantsRestart.exchange(false, std::memory_order_acquire)) {
-			const Claim claim(*this);
-			const u32 before = mLatency;
-			Restart();
-			if (mLatency != before)
-				Report(PluginEvent::Kind::Latency);
-		}
+		if (mWantsRestart.exchange(false, std::memory_order_acquire))
+			RestartRunning();
 		if (const u32 latency = (u32)std::max(mEffect->initialDelay, 0); latency != mLatency) {
 			mLatency = latency;
 			Report(PluginEvent::Kind::Latency);

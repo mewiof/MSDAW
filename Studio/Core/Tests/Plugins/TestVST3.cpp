@@ -49,6 +49,7 @@ namespace {
 		Level
 	};
 	constexpr double kDefaults[kParams] = {1.0, 0.5, 0.0, 0.0, 0.0};
+	void AskForRestart();
 
 	void CheckMainThread() {
 		if (std::this_thread::get_id() != sMainThread)
@@ -143,6 +144,8 @@ namespace {
 				++sLog.mistakes;
 			mActive = state != 0;
 			++(mActive ? sLog.starts : sLog.stops);
+			if (mActive && sNags)
+				AskForRestart();
 			return kResultOk;
 		}
 		tresult PLUGIN_API setProcessing(TBool state) override {
@@ -230,6 +233,7 @@ namespace {
 
 		static double sValues[kParams];
 		static uint32 sLatency;
+		static bool sNags;
 	private:
 		void Receive(const Event& in, ProcessData& data) {
 			const int64 at = sLog.frames + in.sampleOffset;
@@ -259,6 +263,7 @@ namespace {
 
 	double Component::sValues[kParams];
 	uint32 Component::sLatency = 0;
+	bool Component::sNags = false;
 
 	class Controller;
 	Controller* sController = nullptr;
@@ -480,7 +485,14 @@ namespace {
 				break;
 			case TestPluginAct::Thump:
 				break;
+			case TestPluginAct::Nag:
+				Component::sNags = true;
+				break;
 			}
+		}
+		void AskForRestart() {
+			if (mHandler)
+				mHandler->restartComponent(kReloadComponent | kLatencyChanged);
 		}
 	private:
 		int32 mCount = 0;
@@ -491,6 +503,11 @@ namespace {
 		IComponentHandler* mHandler = nullptr;
 		View* mView = nullptr;
 	};
+
+	void AskForRestart() {
+		if (sController)
+			sController->AskForRestart();
+	}
 
 	class Factory final : public U::ImplementsNonDestroyable<U::Directly<IPluginFactory3>, U::Indirectly<IPluginFactory2, IPluginFactory>> {
 	public:
@@ -530,6 +547,7 @@ namespace {
 				sLog.mistakes = !sEntered;
 				std::copy_n(kDefaults, (int)kParams, Component::sValues);
 				Component::sLatency = 0;
+				Component::sNags = false;
 				made = owned((IComponent*)new Component());
 			}
 			return made->queryInterface(*(const TUID*)interfaceID, object);

@@ -107,6 +107,14 @@ namespace daw {
 		mFreshBlocks = mBlocks.load(std::memory_order_relaxed);
 	}
 
+	void PluginInstance::RestartRunning() {
+		const Claim claim(*this);
+		const u32 before = mLatency;
+		Restart();
+		if (mLatency != before)
+			Report(PluginEvent::Kind::Latency);
+	}
+
 	void PluginInstance::Clean() {
 		if (mReady)
 			SetUp(mSampleRate, mOffline);

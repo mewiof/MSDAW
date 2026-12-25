@@ -30,6 +30,7 @@ namespace {
 		void* view = nullptr;
 		Rect rect = {0, 0, 200, 320};
 		bool renamed = false;
+		bool nags = false;
 	};
 
 	TestPluginLog sLog;
@@ -145,6 +146,8 @@ namespace {
 			plugin.noise = plugin.thump;
 			if (!plugin.active)
 				plugin.keys.reset();
+			else if (plugin.nags)
+				Ask(plugin, HostOpcode::IOChanged);
 			return 0;
 		case EffectOpcode::StartProcess:
 		case EffectOpcode::StopProcess:
@@ -256,6 +259,9 @@ TEST_EXPORT void TestDo(TestPluginAct act, std::int32_t index, double value) {
 		break;
 	case TestPluginAct::Thump:
 		plugin.thump = (f32)value;
+		break;
+	case TestPluginAct::Nag:
+		plugin.nags = true;
 		break;
 	}
 }

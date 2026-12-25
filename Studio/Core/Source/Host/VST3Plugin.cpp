@@ -26,6 +26,7 @@ namespace daw {
 		const sdk::FIDString kWindowType = SMTG_OS_LINUX ? sdk::kPlatformTypeX11EmbedWindowID : sdk::kPlatformTypeHWND;
 		constexpr u32 kChannels = 16;
 		constexpr u32 kControllers = vst::kCountCtrlNumber;
+		constexpr sdk::int32 kRestartFlags = vst::kReloadComponent | vst::kIoChanged | vst::kLatencyChanged;
 
 		class VST3Plugin;
 
@@ -445,7 +446,8 @@ namespace daw {
 		mActive = true;
 		mLatency = mProcessor->getLatencySamples();
 		// some plugins request a restart here again (endless damn loop)
-		mRestart.fetch_and(~(vst::kIoChanged | vst::kLatencyChanged), std::memory_order_acq_rel);
+		if ((mRestart.fetch_and(~kRestartFlags, std::memory_order_acq_rel) & vst::kReloadComponent) != 0)
+			mRestart.fetch_or(vst::kParamTitlesChanged | vst::kParamValuesChanged, std::memory_order_release);
 	}
 
 	void VST3Plugin::OnEdit(PluginEvent::Kind kind, vst::ParamID id, f64 value) {
@@ -460,13 +462,8 @@ namespace daw {
 
 	void VST3Plugin::OnUpdate() {
 		const sdk::int32 flags = mRestart.exchange(0, std::memory_order_acquire);
-		if ((flags & (vst::kReloadComponent | vst::kIoChanged | vst::kLatencyChanged)) != 0) {
-			const Claim claim(*this);
-			const u32 before = mLatency;
-			Restart();
-			if (mLatency != before)
-				Report(PluginEvent::Kind::Latency);
-		}
+		if ((flags & kRestartFlags) != 0)
+			RestartRunning();
 		if ((flags & (vst::kReloadComponent | vst::kParamTitlesChanged)) != 0) {
 			const Claim claim(*this);
 			ReadParams();

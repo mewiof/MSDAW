@@ -38,6 +38,7 @@ namespace daw {
 		void Vertical(f32 x, f32 top, f32 bottom, Paint paint);
 		void Horizontal(f32 y, f32 left, f32 right, Paint paint);
 		void Line(Vec2 from, Vec2 to, f32 width, Paint paint);
+		// opaque paints only (pieces overlap at the points)
 		void Lines(std::span<const Vec2> points, f32 width, Paint paint);
 		void Arc(f32 x, f32 y, f32 radius, f32 from, f32 to, f32 width, Paint paint);
 		void Dashes(f32 y, f32 left, f32 right, f32 dash, f32 gap, f32 width, Paint paint);

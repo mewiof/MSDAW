@@ -133,7 +133,7 @@ namespace daw {
 				if (reduction[i].y > 0.5f)
 					painter.Column(x - step / 2.0f, step, 0.0f, reduction[i].y, WithAlpha(theme::kAccent, 0.18f));
 			}
-			painter.Lines(level, 1.0f, WithAlpha(theme::kGraphCool, 0.5f));
+			painter.Lines(level, 1.0f, Mix(theme::kGraphGround, theme::kGraphCool, 0.5f));
 			painter.Lines(reduction, 1.5f, theme::kAccent);
 		}
 		if (mBody.GetMode() != autosidechain::Free)

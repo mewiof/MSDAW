@@ -359,7 +359,7 @@ namespace daw {
 			const std::vector<f32>& wave = mBody.mScope[side];
 			if (wave.empty())
 				continue;
-			const Paint paint = WithAlpha(side == 0 ? theme::kGraphCurve : theme::kGraphCool, 0.85f);
+			const Paint paint = Mix(theme::kGraphGround, side == 0 ? theme::kGraphCurve : theme::kGraphCool, 0.85f);
 			if (wave.size() < columns) {
 				std::vector<Vec2> points(wave.size());
 				for (usize i = 0; i < wave.size(); ++i)

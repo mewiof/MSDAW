@@ -255,9 +255,9 @@ namespace daw {
 			DrawSpectrum(painter);
 
 		if (std::lround(mBody.mValues[eqeight::Mode]) != eqeight::Stereo)
-			DrawCurve(painter, 1 - mBody.mSet, eqeight::kAllBands, WithAlpha(theme::kGraphCool, 0.35f), 1.0f, false);
+			DrawCurve(painter, 1 - mBody.mSet, eqeight::kAllBands, Mix(theme::kGraphGround, theme::kGraphCool, 0.35f), 1.0f, false);
 		if (mHeld)
-			DrawCurve(painter, mBody.mSet, *mHeld, WithAlpha(theme::kAccent, 0.5f), 1.0f, false);
+			DrawCurve(painter, mBody.mSet, *mHeld, Mix(theme::kGraphGround, theme::kAccent, 0.5f), 1.0f, false);
 		DrawCurve(painter, mBody.mSet, eqeight::kAllBands, theme::kGraphCurve, 2.0f, true);
 
 		const std::optional<u32> under = mHeld ? mHeld : IsHovered() ? FindHandle(GetMouse()) : std::nullopt;

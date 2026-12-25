@@ -66,7 +66,7 @@ namespace daw {
 	X(ClipBorder, "clip-border", "#00000078")                                                                                  \
 	X(ClipDisabled, "clip-disabled", "#565656")                                                                                \
 	X(ClipLinked, "clip-linked", "#78c8e6eb")                                                                                  \
-	X(CurveLine, "curve-line", "#e26854dc")                                                                                    \
+	X(CurveLine, "curve-line", "#c85f4d")                                                                                      \
 	X(CurvePoint, "curve-point", "#ecbe60")                                                                                    \
 	X(CurveHandle, "curve-handle", "#bebebebe")                                                                                \
 	X(KeyWhite, "key-white", "#d4d4d4")                                                                                        \
@@ -80,9 +80,9 @@ namespace daw {
 	X(GraphCurve, "graph-curve", "#eca648")                                                                                    \
 	X(GraphCool, "graph-cool", "#7caad2")                                                                                      \
 	X(SpectrumFill, "spectrum-fill", "#a0a0a02c")                                                                              \
-	X(SpectrumEdge, "spectrum-edge", "#b0b0b06e")                                                                              \
+	X(SpectrumEdge, "spectrum-edge", "#6a6a6a")                                                                                \
 	X(SpectrumFillCool, "spectrum-fill-cool", "#7caad228")                                                                     \
-	X(SpectrumEdgeCool, "spectrum-edge-cool", "#88b4da78")                                                                     \
+	X(SpectrumEdgeCool, "spectrum-edge-cool", "#5a7288")                                                                       \
 	X(SonogramLow, "sonogram-low", "#141414")                                                                                  \
 	X(SonogramMiddle, "sonogram-middle", "#405678")                                                                            \
 	X(SonogramHigh, "sonogram-high", "#f0c478")                                                                                \

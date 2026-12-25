@@ -112,7 +112,7 @@ namespace daw {
 			std::vector<Vec2> points(count);
 			for (usize i = 0; i < count; ++i)
 				points[i] = Vec2((f32)i * area.w / (f32)(count - 1), area.h * 0.28f - (f32)(std::clamp((f64)response[i], -kShownDb * 1.5, kShownDb) / kShownDb) * area.h * 0.5f);
-			painter.Lines(points, side == 0 ? 1.5f : 1.0f, WithAlpha(theme::kGraphCool, side == 0 ? 0.75f : 0.3f));
+			painter.Lines(points, side == 0 ? 1.5f : 1.0f, Mix(theme::kGraphGround, theme::kGraphCool, side == 0 ? 0.75f : 0.3f));
 		}
 
 		const Vec2 handle((f32)axis.ToPosition(mBody.mValues[phaser::Frequency]), ToY(mBody.mValues[phaser::Feedback]));

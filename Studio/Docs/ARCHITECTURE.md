@@ -197,6 +197,7 @@ JSON-RPC 2.0 on `127.0.0.1:8420`, 1 message per line. Off by default (setting or
 
 - **Closing:** the engine closes the window without asking. `CloseGuard` catches the request (window procedure/X11 event hook), `StudioApp` handles it in the next frame (asks about unsaved changes)
 - **Projects** open on both. Relative paths are saved with `/`, VST3 class ids in the byte order of Windows. A plugin missing at its path is looked up in the catalog (VST3: class id, VST2: file name without extension)
+- **MIDI ports** are opened on a thread (drivers can block). It looks for devices every second + retries busy ones
 - **Scan processes** end with the app (Windows: job object + hidden desktop, Linux: process group + parent death signal)
 
 Linux only:

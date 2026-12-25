@@ -6,7 +6,10 @@
 #include "Session/Session.h"
 
 #include <bitset>
+#include <optional>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace daw {
 	class LiveInput {
@@ -25,8 +28,6 @@ namespace daw {
 		const LiveKeys& GetKeys() const { return mKeys; }
 		const std::bitset<128>& GetHeld() const { return mHeld; }
 	private:
-		void Send(const MIDIEvent& event);
-
 		Session& mSession;
 		const Preferences& mPreferences;
 		MIDIInput mHardware;
@@ -34,6 +35,7 @@ namespace daw {
 		std::bitset<128> mHeld;
 		TrackID mTrack;
 		f64 mSeconds = 0.0;
-		f64 mLooked = -1.0;
+		std::optional<std::vector<std::string>> mIgnored;
+		std::vector<std::string> mOpen;
 	};
 }

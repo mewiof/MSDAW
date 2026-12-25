@@ -9,17 +9,16 @@ namespace daw {
 		mSeconds = seconds;
 		mTrack = track;
 		mSession.GetEngine().SetInputTrack(track);
-		if (seconds - mLooked > 1.0) {
-			mLooked = seconds;
-			const std::vector<std::string> before = mHardware.GetOpen();
-			mHardware.SetIgnored(mPreferences.ignoredInputs);
-			mHardware.Refresh();
-			const std::vector<std::string> open = mHardware.GetOpen();
-			if (std::ranges::any_of(before, [&](const std::string& name) { return std::ranges::find(open, name) == open.end(); })) {
-				mSession.GetEngine().ReleaseNotes();
-				mHeld.reset();
-			}
+		if (mIgnored != mPreferences.ignoredInputs) {
+			mIgnored = mPreferences.ignoredInputs;
+			mHardware.SetIgnored(*mIgnored);
 		}
+		std::vector<std::string> open = mHardware.GetOpen();
+		if (!std::ranges::includes(open, mOpen)) {
+			mSession.GetEngine().ReleaseNotes();
+			mHeld.reset();
+		}
+		mOpen = std::move(open);
 		for (const LiveEvent& event : mHardware.Take()) {
 			if (event.event.IsNoteOn())
 				mHeld.set(event.event.data1 & 127);

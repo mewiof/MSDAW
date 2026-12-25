@@ -6,7 +6,48 @@
 #include <chrono>
 
 namespace daw {
-	MIDIInput::MIDIInput(std::function<void(const MIDIEvent&)> onEvent) : mOnEvent(std::move(onEvent)) {}
+	namespace {
+		constexpr std::chrono::seconds kPause(1);
+	}
+
+	void PortList::Follow(const std::vector<MIDIPort::Device>& devices, const Open& open) {
+		std::map<std::string, u32> before;
+		for (const auto& [key, port] : mPorts)
+			++before[key.first];
+		std::map<std::string, u32> now;
+		for (const MIDIPort::Device& device : devices)
+			++now[device.name];
+		// no way to tell which one left (ids move)
+		std::erase_if(mPorts, [&](const auto& entry) { return before[entry.first.first] != now[entry.first.first]; });
+
+		std::map<std::string, u32> numbers;
+		for (const MIDIPort::Device& device : devices) {
+			const auto [entry, isNew] = mPorts.try_emplace({device.name, numbers[device.name]++});
+			if (!entry->second)
+				entry->second = open(device);
+			if (isNew && !entry->second)
+				LogWarning("couldn't open {} (another app may use it)", device.name);
+		}
+	}
+
+	std::vector<std::string> PortList::GetOpen() const {
+		std::vector<std::string> names;
+		for (const auto& [key, port] : mPorts) {
+			if (port)
+				names.push_back(key.first);
+		}
+		return names;
+	}
+
+	MIDIInput::~MIDIInput() {
+		{
+			const std::lock_guard lock(mMutex);
+			mStopping = true;
+		}
+		mWake.notify_one();
+		if (mThread.joinable())
+			mThread.join();
+	}
 
 	std::vector<std::string> MIDIInput::GetDevices() {
 		std::vector<std::string> names;
@@ -16,29 +57,35 @@ namespace daw {
 	}
 
 	std::vector<std::string> MIDIInput::GetOpen() const {
-		std::vector<std::string> names;
-		for (const std::unique_ptr<MIDIPort>& port : mPorts) {
-			if (port->IsOpen())
-				names.push_back(port->GetName());
-		}
-		return names;
+		const std::lock_guard lock(mMutex);
+		return mOpen;
 	}
 
 	void MIDIInput::SetIgnored(std::vector<std::string> names) {
-		mIgnored = std::move(names);
-		Refresh();
+		{
+			const std::lock_guard lock(mMutex);
+			mIgnored = std::move(names);
+		}
+		mWake.notify_one();
+		if (!mThread.joinable())
+			mThread = std::thread([this] { Run(); });
 	}
 
-	void MIDIInput::Refresh() {
-		std::vector<MIDIPort::Device> devices = MIDIPort::GetDevices();
-		std::erase_if(devices, [&](const MIDIPort::Device& device) { return device.name.empty() || std::ranges::find(mIgnored, device.name) != mIgnored.end(); });
-		std::erase_if(mPorts, [&](const std::unique_ptr<MIDIPort>& port) { return std::ranges::find(devices, port->GetName(), &MIDIPort::Device::name) == devices.end(); });
-		for (const MIDIPort::Device& device : devices) {
-			if (std::ranges::find(mPorts, device.name, [](const std::unique_ptr<MIDIPort>& port) { return port->GetName(); }) != mPorts.end())
-				continue;
-			mPorts.push_back(std::make_unique<MIDIPort>(device, [this](u32 message) { Receive(message); }));
-			if (!mPorts.back()->IsOpen())
-				LogWarning("couldn't open {} (another app may use it)", device.name);
+	void MIDIInput::Run() {
+		PortList ports;
+		std::unique_lock lock(mMutex);
+		while (!mStopping) {
+			const std::vector<std::string> ignored = mIgnored;
+			lock.unlock();
+			std::vector<MIDIPort::Device> devices = MIDIPort::GetDevices();
+			std::erase_if(devices, [&](const MIDIPort::Device& device) { return device.name.empty() || std::ranges::find(ignored, device.name) != ignored.end(); });
+			ports.Follow(devices, [this](const MIDIPort::Device& device) {
+				auto port = std::make_shared<MIDIPort>(device, [this](u32 message) { Receive(message); });
+				return port->IsOpen() ? port : nullptr;
+			});
+			lock.lock();
+			mOpen = ports.GetOpen();
+			mWake.wait_for(lock, kPause, [&] { return mStopping || mIgnored != ignored; });
 		}
 	}
 

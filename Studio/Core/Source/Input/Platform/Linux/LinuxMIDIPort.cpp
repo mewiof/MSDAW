@@ -13,6 +13,7 @@
 #include <cerrno>
 #include <cstring>
 #include <format>
+#include <mutex>
 #include <thread>
 
 namespace daw {
@@ -38,6 +39,8 @@ namespace daw {
 	};
 
 	std::vector<MIDIPort::Device> MIDIPort::GetDevices() {
+		static std::mutex sMutex;
+		const std::lock_guard lock(sMutex);
 		// never closed (other apps get notified of new clients)
 		static int sSequencer = -1;
 		if (sSequencer < 0)

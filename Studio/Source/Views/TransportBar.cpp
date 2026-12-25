@@ -1,17 +1,10 @@
 #include "Views/TransportBar.h"
 
 #include <algorithm>
-#include <bit>
 #include <cmath>
 #include <format>
 
 namespace daw {
-	namespace {
-		u32 ToDivision(f64 value, u32 largest) {
-			return std::clamp(std::bit_floor((u32)std::max(value, 1.0) * 4 / 3), 1u, largest);
-		}
-	}
-
 	TransportBar::TransportBar(Studio& studio, ElementHandle parent) : View(studio) {
 		const ElementHandle bar = mKit.Box(parent, "transport");
 		mPlay = AddSwitch(bar, Icon::Play, Command::TogglePlay, "Play from the marker (Space). Pause returns to it");
@@ -33,8 +26,10 @@ namespace daw {
 			Change(gesture, "Time Signature", [&](Draft& draft) { draft.EditProject().signature.numerator = (u32)value; });
 		});
 		mKit.Label(bar, "/", "bar-slash");
-		mBeatUnit = AddNumber(bar, MakeCount("Beat", 1, 32, 4), "Note value of a beat", [this] { return (f64)mDocument.Get().signature.denominator; }, [this](f64 value, const Gesture& gesture) {
-			Change(gesture, "Time Signature", [&](Draft& draft) { draft.EditProject().signature.denominator = ToDivision(value, 32); });
+		ParamSpec unit = MakeChoice("Beat", {"1", "2", "4", "8", "16", "32"});
+		unit.initial = 2.0;
+		mBeatUnit = AddNumber(bar, std::move(unit), "Note value of a beat", [this] { return std::log2((f64)mDocument.Get().signature.denominator); }, [this](f64 value, const Gesture& gesture) {
+			Change(gesture, "Time Signature", [&](Draft& draft) { draft.EditProject().signature.denominator = 1u << (u32)value; });
 		});
 		AddRule(bar);
 

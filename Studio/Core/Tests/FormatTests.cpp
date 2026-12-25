@@ -241,6 +241,18 @@ namespace daw::test {
 		EXPECT_GE(file.warnings.size(), 3u);
 	}
 
+	TEST(ProjectFormat, KeepsFinestGrid) {
+		Song song;
+		const ClipID clip = song.AddMIDI(song.AddTrack(), 0.0, 4.0);
+		ProjectView view;
+		view.grid = {3, 128, false};
+		view.clipGrids[clip] = {1, 128, false};
+		ProjectFile file;
+		ASSERT_TRUE(ReadProject(WriteProject(*song.project, view, {}), {}, file));
+		EXPECT_EQ(file.view.grid, view.grid);
+		EXPECT_EQ(file.view.clipGrids.at(file.project->tracks[0]->clips[0]->id), view.clipGrids[clip]);
+	}
+
 	TEST(ProjectFormat, LooksForSampleOnce) {
 		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "msdaw-finder-test";
 		std::filesystem::create_directories(folder);

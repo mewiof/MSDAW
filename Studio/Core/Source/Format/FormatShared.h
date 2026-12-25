@@ -30,6 +30,8 @@ namespace daw::format {
 		std::unordered_map<std::string, std::string> mFound;
 	};
 
+	inline constexpr u32 kFinestGrid = 128;
+
 	Note CleanNote(Note note);
 	void SortTrack(Track& track);
 

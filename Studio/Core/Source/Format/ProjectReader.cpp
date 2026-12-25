@@ -72,8 +72,8 @@ namespace daw {
 		static bool ReadGrid(const JSONValue& value, GridSetting& grid) {
 			if (!value.IsArray())
 				return false;
-			grid.numerator = (u32)std::clamp<i64>(value.At(0).AsInteger(1), 1, 64);
-			grid.denominator = (u32)std::clamp<i64>(value.At(1).AsInteger(4), 1, 64);
+			grid.numerator = (u32)std::clamp<i64>(value.At(0).AsInteger(1), 1, format::kFinestGrid);
+			grid.denominator = (u32)std::clamp<i64>(value.At(1).AsInteger(4), 1, format::kFinestGrid);
 			grid.automatic = value.At(2).AsBool();
 			return true;
 		}

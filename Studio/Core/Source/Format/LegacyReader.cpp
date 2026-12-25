@@ -105,9 +105,9 @@ namespace daw {
 				} else if (word == "VIEW_SCROLL_Y") {
 					view.scrollY = std::max(line.Number(), 0.0);
 				} else if (word == "VIEW_GRID_NUM") {
-					view.grid.numerator = std::clamp(line.Whole(1), 1u, 64u);
+					view.grid.numerator = std::clamp(line.Whole(1), 1u, format::kFinestGrid);
 				} else if (word == "VIEW_GRID_DEN") {
-					view.grid.denominator = std::clamp(line.Whole(4), 1u, 64u);
+					view.grid.denominator = std::clamp(line.Whole(4), 1u, format::kFinestGrid);
 				} else if (word == "VIEW_GRID_AUTO") {
 					view.grid.automatic = line.Switch();
 				} else if (word == "TRACK_BEGIN") {
@@ -232,8 +232,8 @@ namespace daw {
 				} else if (word == "PROCESSOR") {
 					ReadDevice(line, track.devices);
 				} else if (word == "CLIP_GRID_NEXT") {
-					grid.numerator = std::clamp(line.Whole(1), 1u, 64u);
-					grid.denominator = std::clamp(line.Whole(4), 1u, 64u);
+					grid.numerator = std::clamp(line.Whole(1), 1u, format::kFinestGrid);
+					grid.denominator = std::clamp(line.Whole(4), 1u, format::kFinestGrid);
 				} else if (word == "CLIP_BEGIN") {
 					ReadClip(line, track, grid);
 					grid = {};

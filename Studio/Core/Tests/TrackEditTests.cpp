@@ -53,6 +53,27 @@ namespace daw::test {
 		EXPECT_EQ(tree.Text(), "C A D B");
 	}
 
+	TEST(TrackEdits, OnlyEmptiedGroupsGo) {
+		Tree tree;
+		const TrackID empty = tree.Apply([&](Draft& draft) { return GroupTracks(draft, {tree.a}); });
+		const TrackID outer = tree.Apply([&](Draft& draft) { return GroupTracks(draft, {tree.b}); });
+		const TrackID inner = tree.Apply([&](Draft& draft) { return GroupTracks(draft, {tree.b}); });
+		tree.Apply([&](Draft& draft) { RemoveTracks(draft, {tree.a}); });
+		const DeviceID modulator = tree.AddDevice(tree.c, "Modulator");
+		tree.Apply([&](Draft& draft) {
+			AddTarget(draft, modulator, {outer, (ParamKey)MixerParam::Volume, ""}, -10.0, 0.0);
+			AddTarget(draft, modulator, {empty, (ParamKey)MixerParam::Volume, ""}, -10.0, 0.0);
+		});
+		EXPECT_EQ(tree.Text(), "Group() Group(Group(B)) C D");
+		EXPECT_TRUE(tree.Apply([&](Draft& draft) { return MoveTracks(draft, {tree.d}, tree.c, DropSide::Before); }));
+		EXPECT_EQ(tree.Text(), "Group() Group(Group(B)) D C");
+		EXPECT_TRUE(tree.Apply([&](Draft& draft) { return MoveTracks(draft, {tree.b}, tree.d, DropSide::After); }));
+		EXPECT_EQ(tree.Text(), "Group() D B C");
+		EXPECT_EQ(find::TrackByID(*tree.project, inner), nullptr);
+		ASSERT_EQ(tree.GetDevice(modulator).GetModulator()->targets.size(), 1u);
+		EXPECT_EQ(tree.GetDevice(modulator).GetModulator()->targets[0].param.owner.value, empty.value);
+	}
+
 	TEST(TrackEdits, GroupCantMoveIntoItself) {
 		Tree tree;
 		const TrackID inner = tree.Apply([&](Draft& draft) { return GroupTracks(draft, {tree.a}); });

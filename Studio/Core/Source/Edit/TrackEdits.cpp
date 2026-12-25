@@ -57,19 +57,30 @@ namespace daw::edits {
 		return track->id;
 	}
 
-	static void RemoveEmptyGroups(Draft& draft) {
-		TrackIDs empty;
-		find::ForEachTrack(draft.Get().tracks, [&](const Track& track, u32) {
-			if (track.IsGroup() && track.children.empty())
-				empty.push_back(track.id);
-		});
-		if (empty.empty())
-			return;
-		for (const TrackID id : empty) {
-			const Draft::TrackSlot slot = draft.EditTrackSlot(id);
-			slot.siblings->erase(slot.siblings->begin() + (i64)slot.index);
+	static TrackIDs FindParents(const Project& project, const TrackIDs& ids) {
+		TrackIDs parents;
+		for (const TrackID id : ids) {
+			if (const Track* parent = find::ParentOf(project, id))
+				parents.push_back(parent->id);
 		}
-		RemoveEmptyGroups(draft);
+		return parents;
+	}
+
+	static void RemoveEmptied(Draft& draft, const TrackIDs& groups) {
+		bool removed = false;
+		for (TrackID id : groups) {
+			// can empty the group around it
+			for (const Track* group = find::TrackByID(draft.Get(), id); group && group->children.empty(); group = find::TrackByID(draft.Get(), id)) {
+				const Track* parent = find::ParentOf(draft.Get(), id);
+				const TrackID around = parent ? parent->id : TrackID();
+				const Draft::TrackSlot slot = draft.EditTrackSlot(id);
+				slot.siblings->erase(slot.siblings->begin() + (i64)slot.index);
+				removed = true;
+				id = around;
+			}
+		}
+		if (removed)
+			PruneReferences(draft);
 	}
 
 	static std::vector<Ref<Track>> TakeTracks(Draft& draft, const TrackIDs& ids) {
@@ -96,6 +107,7 @@ namespace daw::edits {
 			if (find::IsInside(*find::TrackByID(draft.Get(), id), target))
 				return false;
 		}
+		const TrackIDs sources = FindParents(draft.Get(), moving);
 		const std::vector<Ref<Track>> taken = TakeTracks(draft, moving);
 		if (side == DropSide::Inside) {
 			std::vector<Ref<Track>>& children = draft.EditTrack(target)->children;
@@ -104,7 +116,7 @@ namespace daw::edits {
 			const Draft::TrackSlot slot = draft.EditTrackSlot(target);
 			slot.siblings->insert(slot.siblings->begin() + (i64)slot.index + (side == DropSide::After), taken.begin(), taken.end());
 		}
-		RemoveEmptyGroups(draft);
+		RemoveEmptied(draft, sources);
 		return true;
 	}
 
@@ -118,11 +130,12 @@ namespace daw::edits {
 		group->name = "Group";
 		group->color = GetTrackColor(CountTracks(draft.Get()));
 		const TrackID id = group->id;
+		const TrackIDs sources = FindParents(draft.Get(), top);
 		const Draft::TrackSlot slot = draft.EditTrackSlot(top.front());
 		slot.siblings->insert(slot.siblings->begin() + (i64)slot.index, group);
 		group = nullptr;
 		draft.EditTrack(id)->children = TakeTracks(draft, top);
-		RemoveEmptyGroups(draft);
+		RemoveEmptied(draft, sources);
 		return id;
 	}
 

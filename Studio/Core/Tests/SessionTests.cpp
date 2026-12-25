@@ -179,6 +179,58 @@ namespace daw::test {
 		EXPECT_EQ(rig.session.GetEngine().GetBeat(), 8.0);
 	}
 
+	TEST(SessionTest, SavesInBackground) {
+		SessionRig rig;
+		std::vector<Status> results;
+		const auto save = [&](const std::filesystem::path& path) { rig.session.SaveInBackground(path, [&](const Status& status) { results.push_back(status); }); };
+		const std::filesystem::path path = rig.folder / "Song.msdaw";
+		rig.AddTrack("A");
+		save(path);
+		EXPECT_TRUE(rig.GetDocument().IsModified());
+		EXPECT_TRUE(rig.GetDocument().GetPath().empty());
+		rig.AddTrack("B");
+		rig.session.WaitForDisk();
+		ASSERT_EQ(results.size(), 1u);
+		EXPECT_TRUE(results[0]);
+		EXPECT_EQ(rig.GetDocument().GetPath(), path);
+		EXPECT_EQ(rig.GetDocument().GetName(), "Song");
+		EXPECT_TRUE(rig.GetDocument().IsModified());
+		ProjectFile file;
+		ASSERT_TRUE(LoadProject(path, file));
+		EXPECT_EQ(file.project->tracks.size(), 1u);
+		rig.GetDocument().Undo();
+		EXPECT_FALSE(rig.GetDocument().IsModified());
+
+		rig.GetDocument().Redo();
+		save(rig.folder / "Missing" / "Other.msdaw");
+		rig.session.WaitForDisk();
+		ASSERT_EQ(results.size(), 2u);
+		EXPECT_FALSE(results[1]);
+		EXPECT_EQ(rig.GetDocument().GetPath(), path);
+		EXPECT_TRUE(rig.GetDocument().IsModified());
+	}
+
+	TEST(SessionTest, OpenWaitsForSave) {
+		SessionRig rig;
+		const std::filesystem::path path = rig.folder / "Song.msdaw";
+		u32 done = 0;
+		for (u32 i = 0; i < 20; ++i) {
+			rig.AddTrack();
+			rig.session.SaveInBackground(path, [&](const Status& status) { done += status.ok; });
+		}
+		std::vector<std::string> warnings;
+		ASSERT_TRUE(rig.session.Open(path, warnings));
+		EXPECT_EQ(done, 20u);
+		EXPECT_EQ(rig.Get().tracks.size(), 20u);
+		EXPECT_FALSE(rig.GetDocument().IsModified());
+		rig.AddTrack();
+		rig.session.SaveInBackground(path, [&](const Status&) { ++done; });
+		rig.session.New();
+		EXPECT_EQ(done, 21u);
+		EXPECT_TRUE(rig.GetDocument().GetPath().empty());
+		EXPECT_FALSE(rig.GetDocument().IsModified());
+	}
+
 	TEST(SessionTest, LoopMatchesView) {
 		SessionRig rig;
 		rig.GetDocument().view.loopEnabled = true;

@@ -136,6 +136,32 @@ namespace daw::test {
 		EXPECT_EQ(history.GetStepCount(), 2u);
 	}
 
+	TEST(History, SavedGestureStaysSaved) {
+		History history(MakeProject());
+		const Ref<Project> before = history.GetCurrent();
+		history.UpdateGesture(WithTempo(before, 99.0));
+		history.MarkSaved();
+		EXPECT_FALSE(history.IsModified());
+		history.Rewrite([](const Ref<Project>& project) {
+			Draft draft(project);
+			draft.EditProject().signature.numerator = 3;
+			return draft.Finish();
+		});
+		EXPECT_FALSE(history.IsModified());
+		history.UpdateGesture(WithTempo(history.GetGestureBase(), 98.0));
+		EXPECT_TRUE(history.IsModified());
+		history.MarkSaved();
+		history.EndGesture("Tempo");
+		EXPECT_FALSE(history.IsModified());
+		EXPECT_EQ(history.GetGestureBase()->bpm, 98.0);
+
+		history.UpdateGesture(WithTempo(history.GetGestureBase(), 98.0));
+		history.MarkSaved();
+		history.EndGesture("Nothing");
+		EXPECT_EQ(history.GetStepCount(), 2u);
+		EXPECT_FALSE(history.IsModified());
+	}
+
 	TEST(History, ComparesContents) {
 		Song song;
 		const TrackID track = song.AddTrack("A");
@@ -203,6 +229,45 @@ namespace daw::test {
 		EXPECT_FALSE(history.IsModified());
 		history.Touch();
 		EXPECT_TRUE(history.IsModified());
+	}
+
+	TEST(History, TracksVersionBeingSaved) {
+		History history(MakeProject());
+		history.Commit("Tempo", WithTempo(history.GetCurrent(), 140.0));
+		history.BeginSave();
+		EXPECT_TRUE(history.IsModified());
+		history.Commit("Tempo", WithTempo(history.GetCurrent(), 141.0));
+		history.EndSave(true);
+		EXPECT_TRUE(history.IsModified());
+		history.Undo();
+		EXPECT_FALSE(history.IsModified());
+
+		history.BeginSave();
+		history.Amend(WithTempo(history.GetCurrent(), 142.0));
+		history.EndSave(true);
+		EXPECT_FALSE(history.IsModified());
+
+		history.BeginSave();
+		history.Touch();
+		history.EndSave(true);
+		EXPECT_TRUE(history.IsModified());
+		history.BeginSave();
+		history.EndSave(false);
+		EXPECT_TRUE(history.IsModified());
+		history.MarkSaved();
+		EXPECT_FALSE(history.IsModified());
+
+		history.Commit("Tempo", WithTempo(history.GetCurrent(), 150.0));
+		history.BeginSave();
+		history.Commit("Tempo", WithTempo(history.GetCurrent(), 151.0));
+		history.BeginSave();
+		history.EndSave(true);
+		EXPECT_TRUE(history.IsModified());
+		history.EndSave(false);
+		EXPECT_TRUE(history.IsModified());
+		EXPECT_FALSE(history.IsSaving());
+		history.Undo();
+		EXPECT_FALSE(history.IsModified());
 	}
 
 	TEST(History, ClearKeepsCurrentVersion) {

@@ -2,6 +2,7 @@
 
 #include "Model/Project.h"
 
+#include <deque>
 #include <functional>
 #include <string>
 #include <vector>
@@ -42,8 +43,12 @@ namespace daw {
 		void Rewrite(const std::function<Ref<Project>(const Ref<Project>& project)>& edit);
 
 		bool IsModified() const { return mTouched || GetCurrent() != mSaved; }
+		// edits between both aren't saved. Several can run (end in the same order)
+		void BeginSave();
+		void EndSave(bool done);
+		bool IsSaving() const { return !mSaves.empty(); }
 		void MarkSaved();
-		void Touch() { mTouched = true; }
+		void Touch();
 	private:
 		void Replace(Ref<Project>& version, Ref<Project> project);
 		void Follow(const Ref<Project>& version, const Ref<Project>& project);
@@ -52,6 +57,10 @@ namespace daw {
 			std::string label;
 			Ref<Project> project;
 		};
+		struct Save {
+			Ref<Project> project;
+			bool touched = false;
+		};
 
 		std::vector<Step> mSteps;
 		usize mIndex = 0;
@@ -59,5 +68,6 @@ namespace daw {
 		std::string mMergeKey;
 		Ref<Project> mSaved;
 		bool mTouched = false;
+		std::deque<Save> mSaves;
 	};
 }

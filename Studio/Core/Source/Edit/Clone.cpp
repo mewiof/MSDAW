@@ -175,4 +175,18 @@ namespace daw::edits {
 		all.insert(all.end(), sequences.begin(), sequences.end());
 		std::sort(all.begin(), all.end(), [](const Ref<Sequence>& a, const Ref<Sequence>& b) { return a->id < b->id; });
 	}
+
+	Ref<Project> Freeze(const Ref<Project>& project) {
+		Draft draft(project);
+		const auto freeze = [&](const Track& track) {
+			find::ForEachDevice(track.devices, [&](const Device& device) {
+				if (device.GetPlugin())
+					draft.EditDevice(device.id)->GetPlugin()->state = std::make_shared<PluginStateCell>(*device.GetPlugin()->state);
+			});
+		};
+		// walk the old version (edits free nodes of the draft)
+		find::ForEachTrack(project->tracks, [&](const Track& track, u32) { freeze(track); });
+		freeze(*project->master);
+		return draft.Finish();
+	}
 }

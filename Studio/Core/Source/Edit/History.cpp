@@ -66,6 +66,10 @@ namespace daw {
 	void History::Follow(const Ref<Project>& version, const Ref<Project>& project) {
 		if (mSaved == version)
 			mSaved = project;
+		for (Save& save : mSaves) {
+			if (save.project == version)
+				save.project = project;
+		}
 	}
 
 	void History::Replace(Ref<Project>& version, Ref<Project> project) {
@@ -81,11 +85,30 @@ namespace daw {
 		for (Step& step : mSteps)
 			Replace(step.project, edit(step.project));
 		if (mGesture)
-			mGesture = edit(mGesture);
+			Replace(mGesture, edit(mGesture));
+	}
+
+	void History::BeginSave() {
+		mSaves.push_back({GetCurrent()});
+	}
+
+	void History::EndSave(bool done) {
+		const Save save = std::move(mSaves.front());
+		mSaves.pop_front();
+		if (done) {
+			mSaved = save.project;
+			mTouched = save.touched;
+		}
 	}
 
 	void History::MarkSaved() {
 		mSaved = GetCurrent();
 		mTouched = false;
+	}
+
+	void History::Touch() {
+		mTouched = true;
+		for (Save& save : mSaves)
+			save.touched = true;
 	}
 }

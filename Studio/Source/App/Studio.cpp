@@ -44,6 +44,7 @@ namespace daw {
 
 	Studio::~Studio() {
 		SavePreferences();
+		mSession.WaitForDisk();
 	}
 
 	void Studio::HandleClicks() {
@@ -92,8 +93,10 @@ namespace daw {
 		if (mPreferences == mSaved)
 			return;
 		mSaved = mPreferences;
-		if (const Status status = mPreferences.Save(GetAppFolder()); !status)
-			LogWarning("couldn't save the settings: {}", status.message);
+		mSession.GetDisk().Run([preferences = mPreferences] { return preferences.Save(GetAppFolder()); }, [](const Status& status) {
+			if (!status)
+				LogWarning("couldn't save the settings: {}", status.message);
+		});
 	}
 
 	void Studio::HandleKeys() {

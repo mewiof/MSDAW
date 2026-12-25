@@ -95,6 +95,29 @@ namespace daw::test {
 		std::filesystem::remove(path);
 	}
 
+	TEST(Document, SaveKeepsDragOpen) {
+		const std::filesystem::path path = std::filesystem::temp_directory_path() / "MSDAWDrag.msdaw";
+		Document document;
+		const TrackID track = document.Apply("Add", [](Draft& draft) { return edits::AddTrack(draft, {}, "A"); });
+		const i32 owner = 0;
+		const auto drag = [&](f64 way) {
+			document.Drag(&owner, "Volume", [&](Draft& draft) { draft.EditTrack(track)->mixer.volumeDb += way; });
+		};
+		drag(-2.0);
+		ASSERT_TRUE(document.Save(path));
+		EXPECT_FALSE(document.IsModified());
+		EXPECT_EQ(document.GetDragOwner(), &owner);
+		ProjectFile file;
+		ASSERT_TRUE(LoadProject(path, file));
+		EXPECT_EQ(file.project->tracks[0]->mixer.volumeDb, -2.0);
+		drag(-3.0);
+		EXPECT_TRUE(document.IsModified());
+		document.EndDrag();
+		EXPECT_EQ(document.Get().tracks[0]->mixer.volumeDb, -3.0);
+		EXPECT_EQ(document.GetHistory().GetIndex(), 2u);
+		std::filesystem::remove(path);
+	}
+
 	TEST(Document, CopiesStartWithSameView) {
 		Document document;
 		const auto apply = [&](auto&& edit) { return document.Apply("Test", edit); };

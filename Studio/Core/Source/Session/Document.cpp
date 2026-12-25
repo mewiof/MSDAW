@@ -87,16 +87,18 @@ namespace daw {
 		return {};
 	}
 
-	Status Document::Save(const std::filesystem::path& path) {
-		EndDrag();
-		const std::filesystem::path full = MakeAbsolute(path);
-		const Status status = SaveProject(full, Get(), view);
-		if (!status)
-			return status;
-		mPath = full;
-		mName = PathText(full.stem());
-		mHistory.MarkSaved();
-		return {};
+	std::function<Status()> Document::BeginSave(const std::filesystem::path& path, Ref<Project> contents) {
+		mHistory.BeginSave();
+		return [path = MakeAbsolute(path), contents = std::move(contents), view = view] { return SaveProject(path, *contents, view); };
+	}
+
+	Status Document::EndSave(const std::filesystem::path& path, Status status) {
+		mHistory.EndSave(status.ok);
+		if (status) {
+			mPath = MakeAbsolute(path);
+			mName = PathText(mPath.stem());
+		}
+		return status;
 	}
 
 	void Document::Restore(ProjectFile file, const std::filesystem::path& path, std::string name) {

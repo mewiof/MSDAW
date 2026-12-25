@@ -51,6 +51,10 @@ namespace daw {
 	}
 
 	void ProjectFlow::Ask(std::function<void()> next) {
+		if (mStudio.GetDocument().IsSaving()) {
+			mStudio.GetSession().GetDisk().Run([] { return true; }, [this, next = std::move(next)](bool) { Ask(next); });
+			return;
+		}
 		if (!mStudio.GetDocument().IsModified()) {
 			next();
 			return;
@@ -109,19 +113,25 @@ namespace daw {
 		AskForName({});
 	}
 
-	void ProjectFlow::Write(const std::filesystem::path& path, const std::function<void()>& next) {
+	void ProjectFlow::Write(const std::filesystem::path& path, std::function<void()> next) {
 		if (path.empty()) {
-			AskForName(next);
+			AskForName(std::move(next));
 			return;
 		}
-		if (const Status status = mStudio.GetSession().Save(path); !status) {
-			mStudio.Report(status);
-			return;
-		}
-		mStudio.GetPreferences().AddRecent(path);
-		mStudio.Say(std::format("Saved {}", PathText(path)));
-		if (next)
-			next();
+		const std::string text = std::format("Saving {}", PathText(path));
+		mStudio.SayThen(text, [this, path, text, next = std::move(next)] {
+			mStudio.Say(text);
+			mStudio.GetSession().SaveInBackground(path, [this, path, next](const Status& status) {
+				if (!status) {
+					mStudio.Report(status);
+					return;
+				}
+				mStudio.GetPreferences().AddRecent(path);
+				mStudio.Say(std::format("Saved {}", PathText(path)));
+				if (next)
+					next();
+			});
+		});
 	}
 
 	void ProjectFlow::AskForName(std::function<void()> next) {

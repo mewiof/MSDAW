@@ -5,6 +5,7 @@
 #include "Base/Log.h"
 #include "Base/Process.h"
 #include "Base/Text.h"
+#include "Edit/Clone.h"
 #include "Format/ProjectFile.h"
 
 #include <algorithm>
@@ -13,21 +14,6 @@
 
 namespace daw {
 	namespace {
-		// plugin states copied for the background thread
-		Ref<Project> Freeze(const Ref<Project>& project) {
-			Draft draft(project);
-			const auto freeze = [&](const Track& track) {
-				find::ForEachDevice(track.devices, [&](const Device& device) {
-					if (device.GetPlugin())
-						draft.EditDevice(device.id)->GetPlugin()->state = std::make_shared<PluginStateCell>(*device.GetPlugin()->state);
-				});
-			};
-			// walk the old version (edits free nodes of the draft)
-			find::ForEachTrack(project->tracks, [&](const Track& track, u32) { freeze(track); });
-			freeze(*project->master);
-			return draft.Finish();
-		}
-
 		void Remove(const std::filesystem::path& file, const std::filesystem::path& note) {
 			std::error_code error;
 			std::filesystem::remove(file, error);
@@ -155,7 +141,7 @@ namespace daw {
 		note.Field("path", PathText(mDocument.GetPath()));
 		note.EndObject();
 		mBackground.Run(
-			[project = Freeze(mWritten), view = mDocument.view, note = note.TakeText(), file = mFile, wanted = mWanted] {
+			[project = edits::Freeze(mWritten), view = mDocument.view, note = note.TakeText(), file = mFile, wanted = mWanted] {
 				std::error_code error;
 				std::filesystem::create_directories(file.parent_path(), error);
 				Status status = WriteFileAtomic(file, WriteProject(*project, view, {}));

@@ -20,4 +20,7 @@ namespace daw::edits {
 	TrackCopies CloneTracks(Draft& draft, const std::vector<TrackID>& ids);
 
 	void AddSequences(Draft& draft, const std::vector<Ref<Sequence>>& sequences);
+
+	// plugin states copied (for other threads)
+	Ref<Project> Freeze(const Ref<Project>& project);
 }

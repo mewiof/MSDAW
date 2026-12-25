@@ -7,6 +7,7 @@
 #include "Model/View.h"
 
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -61,7 +62,11 @@ namespace daw {
 
 		void New();
 		Status Open(const std::filesystem::path& path, std::vector<std::string>& warnings);
-		Status Save(const std::filesystem::path& path);
+		Status Save(const std::filesystem::path& path) { return EndSave(path, BeginSave(path, GetRef())()); }
+		// job can run on any thread (contents must not change), EndSave takes its result
+		std::function<Status()> BeginSave(const std::filesystem::path& path, Ref<Project> contents);
+		Status EndSave(const std::filesystem::path& path, Status status);
+		bool IsSaving() const { return mHistory.IsSaving(); }
 		const std::filesystem::path& GetPath() const { return mPath; }
 		void Restore(ProjectFile file, const std::filesystem::path& path, std::string name);
 		const std::string& GetName() const { return mName; }

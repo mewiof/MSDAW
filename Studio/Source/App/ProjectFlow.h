@@ -32,7 +32,7 @@ namespace daw {
 		void Ask(std::function<void()> next);
 		void LoadNext(const std::filesystem::path& path);
 		void Load(const std::filesystem::path& path);
-		void Write(const std::filesystem::path& path, const std::function<void()>& next);
+		void Write(const std::filesystem::path& path, std::function<void()> next);
 		void AskForName(std::function<void()> next);
 		void OfferRecovery();
 		void ShowWarnings(std::string_view title, const std::vector<std::string>& warnings);

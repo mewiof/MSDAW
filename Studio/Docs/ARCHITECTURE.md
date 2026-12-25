@@ -72,6 +72,7 @@ List of labeled versions (max 200). A drag replaces the current version until it
 - Wheel turns/arrow keys in a row = 1 step (merge key) until a pause of 1.5 s
 - An edit without a change adds no step (`HasSameContents`, a new model field doesn't compile until it's listed in `Edit/Compare.cpp`)
 - Facts found later (length of a file, parameters of a loaded plugin, a plugin parameter's value before its 1st edit) rewrite all versions without a step. The last one only versions with the same state cell
+- **Saving:** the main thread asks plugins for their state + copies it -> the session's disk thread writes the file. Edits meanwhile stay unsaved (`History::BeginSave`/`EndSave`). Settings + the plugin list go through the same thread (files are written in order)
 - Plugin state is large -> stored in a cell shared by all versions of a device. Only a replaced state gets a new cell. Edits in a plugin's window are stored as `key -> value` (undoable)
 
 ### 3.5 Recording

@@ -48,6 +48,8 @@ namespace daw {
 		const Readouts& GetReadouts() const { return mReadouts; }
 		SampleStore& GetSamples() { return mSamples; }
 		Background& GetBackground() { return mBackground; }
+		// 1 thread (files are written in order)
+		Background& GetDisk() { return mDisk; }
 		const PluginCatalog& GetCatalog() const { return mCatalog; }
 		const PluginScanner& GetScanner() const { return mScanner; }
 		Recovery& GetRecovery() { return mRecovery; }
@@ -57,6 +59,8 @@ namespace daw {
 		void New();
 		Status Open(const std::filesystem::path& path, std::vector<std::string>& warnings);
 		Status Save(const std::filesystem::path& path);
+		void SaveInBackground(const std::filesystem::path& path, std::function<void(const Status&)> onDone);
+		void WaitForDisk() { mDisk.Drain(); }
 		Status Restore(const Recovery::Copy& copy, std::vector<std::string>& warnings);
 		void LoadEverything();
 		void Capture();
@@ -113,6 +117,8 @@ namespace daw {
 		std::filesystem::path MakeRenderPath(const std::string& name) const;
 		void ShowValues();
 		void FinishExport();
+		std::function<Status()> BeginSave(const std::filesystem::path& path);
+		void WaitForSaves();
 		void OnOpened();
 
 		Settings mSettings;
@@ -123,6 +129,7 @@ namespace daw {
 
 		// order matters (destroyed in reverse)
 		Background mBackground;
+		Background mDisk{1};
 		std::optional<LoadGuard> mGuard;
 		Document mDocument;
 		PluginCatalog mCatalog;

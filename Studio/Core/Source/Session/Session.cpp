@@ -4,6 +4,7 @@
 #include "Base/Text.h"
 #include "Devices/DeviceTypes.h"
 #include "Edit/ClipEdits.h"
+#include "Edit/Clone.h"
 #include "Edit/TrackEdits.h"
 
 #include <algorithm>
@@ -37,6 +38,7 @@ namespace daw {
 	}
 
 	Session::~Session() {
+		WaitForDisk();
 		mPlugins.CloseEditors();
 	}
 
@@ -65,6 +67,7 @@ namespace daw {
 	void Session::Update(f64 seconds) {
 		mSeconds = seconds;
 		mBackground.Pump();
+		mDisk.Pump();
 		if (mSamples.GetRevision() != mSampleRevision) {
 			mSampleRevision = mSamples.GetRevision();
 			mEngine.Refresh();
@@ -73,8 +76,10 @@ namespace daw {
 		mCatalogChanged |= mScanner.Update(mCatalog);
 		if (mCatalogChanged && !mScanner.IsRunning()) {
 			mCatalogChanged = false;
-			if (const Status status = mCatalog.Save(GetCatalogPath()); !status)
-				LogWarning("couldn't save the plugin list: {}", status.message);
+			mDisk.Run([catalog = mCatalog, path = GetCatalogPath()] { return catalog.Save(path); }, [](const Status& status) {
+				if (!status)
+					LogWarning("couldn't save the plugin list: {}", status.message);
+			});
 			mPlugins.RetryMissing();
 		}
 
@@ -135,13 +140,20 @@ namespace daw {
 		mSamples.Refresh();
 	}
 
+	void Session::WaitForSaves() {
+		if (mDocument.IsSaving())
+			WaitForDisk();
+	}
+
 	void Session::New() {
+		WaitForSaves();
 		mDocument.New();
 		mRecovery.Forget();
 		OnOpened();
 	}
 
 	Status Session::Open(const std::filesystem::path& path, std::vector<std::string>& warnings) {
+		WaitForSaves();
 		const Status status = mDocument.Open(path, warnings);
 		if (status) {
 			mRecovery.Forget();
@@ -151,6 +163,7 @@ namespace daw {
 	}
 
 	Status Session::Restore(const Recovery::Copy& copy, std::vector<std::string>& warnings) {
+		WaitForSaves();
 		const Status status = mRecovery.Restore(copy, warnings);
 		if (status)
 			OnOpened();
@@ -162,10 +175,18 @@ namespace daw {
 		mPlugins.Capture(mDocument.Get());
 	}
 
-	Status Session::Save(const std::filesystem::path& path) {
-		mDocument.EndDrag();
+	std::function<Status()> Session::BeginSave(const std::filesystem::path& path) {
 		Capture();
-		return mDocument.Save(path);
+		return mDocument.BeginSave(path, edits::Freeze(mDocument.GetRef()));
+	}
+
+	Status Session::Save(const std::filesystem::path& path) {
+		WaitForSaves();
+		return mDocument.EndSave(path, BeginSave(path)());
+	}
+
+	void Session::SaveInBackground(const std::filesystem::path& path, std::function<void(const Status&)> onDone) {
+		mDisk.Run(BeginSave(path), [this, path, onDone = std::move(onDone)](Status status) { onDone(mDocument.EndSave(path, std::move(status))); });
 	}
 
 	void Session::LoadEverything() {

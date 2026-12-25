@@ -84,12 +84,17 @@ namespace daw {
 		const bool learning = mSession.GetPluginEdits().GetLearning() == GetDevice();
 		const bool window = instance->HasEditor();
 		mKit.SetClass(mLearn, "button-on", learning);
-		mKit.SetClass(mAll, "button-on", GetSetting("all", 0.0) > 0.5);
+		const bool all = GetSetting("all", 0.0) > 0.5;
+		mKit.SetClass(mAll, "button-on", all);
 		mKit.SetShown(mLearn, window);
 		mKit.SetShown(mAll, window && plugin.panel.empty());
 		mKit.SetShown(mClear, !plugin.panel.empty());
 		mKit.SetShown(mSource->GetElement(), instance->HasSidechain());
-		mRows->Show(GetShown(plugin, *instance), learning ? "Turn a knob in the plugin's window" : "Use Learn/Choose to add controls");
+		// can be thousands of parameters. A change of them makes a new plan
+		if (const Listed now = {instance, mEngine.GetRuntime().GetSerial(), all, learning}; now != mListed) {
+			mListed = now;
+			mRows->Show(GetShown(plugin, *instance), learning ? "Turn a knob in the plugin's window" : "Use Learn/Choose to add controls");
+		}
 		mRows->Update();
 	}
 

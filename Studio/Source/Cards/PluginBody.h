@@ -29,5 +29,14 @@ namespace daw {
 		std::unique_ptr<SourceBox> mSource;
 		std::unique_ptr<ParamRows> mRows;
 		ParamPicker mPicker{mStudio};
+
+		struct Listed {
+			const PluginInstance* instance = nullptr;
+			u64 plan = 0;
+			bool all = false;
+			bool learning = false;
+			bool operator==(const Listed&) const = default;
+		};
+		Listed mListed;
 	};
 }

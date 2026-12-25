@@ -13,6 +13,7 @@
 #include <charconv>
 #include <cmath>
 #include <format>
+#include <unordered_map>
 
 namespace daw {
 	struct ControlCommands::Call {
@@ -199,13 +200,17 @@ namespace daw {
 			call.out.EndArray();
 		}
 
-		void WriteClip(Call& call, const Clip& clip) {
+		struct ClipFacts {
+			TempoMap tempo;
+			std::unordered_map<SequenceID, u32> users;
+		};
+
+		void WriteClip(Call& call, const Clip& clip, const ClipFacts& facts) {
 			JSONWriter& out = call.out;
-			const TempoMap tempo = MakeTempoMap(call.Get());
-			out.Field("id", clip.id.value).Field("name", clip.name).Field("start", clip.start).Field("length", clips::GetLength(clip, tempo)).Field("enabled", clip.enabled);
+			out.Field("id", clip.id.value).Field("name", clip.name).Field("start", clip.start).Field("length", clips::GetLength(clip, facts.tempo)).Field("enabled", clip.enabled);
 			if (const MIDIClip* midi = clip.GetMIDI()) {
 				const Sequence* sequence = find::SequenceByID(call.Get(), midi->sequence);
-				out.Field("kind", "midi").Field("offset", midi->offset).Field("notes", (u32)(sequence ? sequence->notes.size() : 0)).Field("linked", find::CountSequenceUsers(call.Get(), midi->sequence));
+				out.Field("kind", "midi").Field("offset", midi->offset).Field("notes", (u32)(sequence ? sequence->notes.size() : 0)).Field("linked", facts.users.at(midi->sequence));
 			} else {
 				const AudioClip& audio = *clip.GetAudio();
 				out.Field("kind", "audio").Field("file", audio.path).Field("offsetSeconds", audio.offset).Field("lengthSeconds", audio.length).Field("reversed", audio.reversed);
@@ -213,7 +218,7 @@ namespace daw {
 			}
 		}
 
-		void WriteTrack(Call& call, const Track& track) {
+		void WriteTrack(Call& call, const Track& track, const ClipFacts& facts) {
 			JSONWriter& out = call.out;
 			out.BeginObject().Field("id", track.id.value).Field("name", track.name);
 			out.Field("kind", track.IsMaster() ? "master" : track.IsGroup() ? "group" : "track");
@@ -228,13 +233,13 @@ namespace daw {
 			if (track.IsGroup()) {
 				out.Key("tracks").BeginArray();
 				for (const Ref<Track>& child : track.children)
-					WriteTrack(call, *child);
+					WriteTrack(call, *child, facts);
 				out.EndArray();
 			} else if (!track.IsMaster()) {
 				out.Key("clips").BeginArray();
 				for (const Ref<Clip>& clip : track.clips) {
 					out.BeginObject();
-					WriteClip(call, *clip);
+					WriteClip(call, *clip, facts);
 					out.EndObject();
 				}
 				out.EndArray();
@@ -343,14 +348,21 @@ namespace daw {
 
 		Status GetProject(Call& call) {
 			const Project& project = call.Get();
+			ClipFacts facts = {MakeTempoMap(project), {}};
+			find::ForEachTrack(project.tracks, [&](const Track& track, u32) {
+				for (const Ref<Clip>& clip : track.clips) {
+					if (const MIDIClip* midi = clip->GetMIDI())
+						++facts.users[midi->sequence];
+				}
+			});
 			call.out.BeginObject().Field("name", call.GetDocument().GetName()).Field("path", PathText(call.GetDocument().GetPath())).Field("modified", call.GetDocument().IsModified()).Field("bpm", project.bpm);
 			call.out.Key("signature").BeginArray().Value(project.signature.numerator).Value(project.signature.denominator).EndArray();
 			call.out.Field("end", edits::GetContentEnd(project));
 			call.out.Key("tracks").BeginArray();
 			for (const Ref<Track>& track : project.tracks)
-				WriteTrack(call, *track);
+				WriteTrack(call, *track, facts);
 			call.out.EndArray().Key("master");
-			WriteTrack(call, *project.master);
+			WriteTrack(call, *project.master, facts);
 			call.out.Key("missingFiles").BeginArray();
 			for (const std::string& file : call.session.GetMissingFiles())
 				call.out.Value(file);
@@ -523,10 +535,14 @@ namespace daw {
 			const ClipPlace place = FindClip(call, status);
 			if (!place)
 				return status;
+			const MIDIClip* midi = place.clip->GetMIDI();
+			ClipFacts facts = {MakeTempoMap(call.Get()), {}};
+			if (midi)
+				facts.users[midi->sequence] = find::CountSequenceUsers(call.Get(), midi->sequence);
 			call.out.BeginObject();
-			WriteClip(call, *place.clip);
+			WriteClip(call, *place.clip, facts);
 			call.out.Field("track", place.track->id.value);
-			if (const MIDIClip* midi = place.clip->GetMIDI()) {
+			if (midi) {
 				call.out.Key("content").BeginArray();
 				for (const Note& note : find::SequenceByID(call.Get(), midi->sequence)->notes)
 					call.out.BeginObject().Field("start", note.start).Field("length", note.duration).Field("pitch", (u32)note.pitch).Field("velocity", (u32)note.velocity).EndObject();
@@ -589,8 +605,7 @@ namespace daw {
 				for (const Note& note : find::SequenceByID(draft.Get(), sequence)->notes)
 					old.push_back(note.id);
 				edits::DeleteNotes(draft, sequence, old);
-				for (const Note& note : ReadNotes(call.in["notes"]))
-					edits::AddNote(draft, sequence, note);
+				edits::PasteNotes(draft, sequence, ReadNotes(call.in["notes"]), 0.0);
 			});
 			return WriteDone(call);
 		}

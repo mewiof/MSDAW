@@ -77,6 +77,7 @@ namespace daw {
 		void SetUp(f64 sampleRate, bool offline);
 		void Prepare(f64 sampleRate) final { SetUp(sampleRate, mOffline); }
 		void Clean();
+		virtual void UseSidechain(bool) {}
 		u32 GetBlockCount() const { return mBlocks.load(std::memory_order_relaxed); }
 
 		u32 GetParamCount() const final { return (u32)mOwnTable->keys.size(); }

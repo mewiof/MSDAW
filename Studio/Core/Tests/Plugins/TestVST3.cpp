@@ -101,25 +101,28 @@ namespace {
 		int32 PLUGIN_API getBusCount(MediaType type, BusDirection direction) override {
 			if (type == kEvent)
 				return 1;
-			return direction == kInput ? 2 : 1;
+			return direction == kInput && !sOnlySide ? 2 : 1;
 		}
 		tresult PLUGIN_API getBusInfo(MediaType type, BusDirection direction, int32 index, BusInfo& info) override {
+			const bool isSide = type == kAudio && direction == kInput && index == GetSide();
 			info.mediaType = type;
 			info.direction = direction;
 			info.channelCount = type == kEvent ? 16 : 2;
-			info.busType = index == 0 ? kMain : kAux;
-			info.flags = BusInfo::kDefaultActive;
-			Copy(index == 0 ? u"Main" : u"Side", info.name);
+			info.busType = isSide ? kAux : kMain;
+			info.flags = isSide ? 0 : BusInfo::kDefaultActive;
+			Copy(isSide ? u"Side" : u"Main", info.name);
 			return kResultOk;
 		}
 		tresult PLUGIN_API getRoutingInfo(RoutingInfo&, RoutingInfo&) override { return kNotImplemented; }
-		tresult PLUGIN_API activateBus(MediaType, BusDirection, int32, TBool) override {
+		tresult PLUGIN_API activateBus(MediaType type, BusDirection direction, int32 index, TBool state) override {
 			if (mActive)
 				++sLog.mistakes;
+			if (type == kAudio && direction == kInput && index == GetSide())
+				sLog.sideActive = state;
 			return kResultOk;
 		}
 		tresult PLUGIN_API setBusArrangements(SpeakerArrangement* inputs, int32 inputCount, SpeakerArrangement* outputs, int32 outputCount) override {
-			const bool fits = inputCount == 2 && outputCount == 1 && inputs[0] == SpeakerArr::kStereo && inputs[1] == SpeakerArr::kStereo && outputs[0] == SpeakerArr::kStereo;
+			const bool fits = inputCount == GetSide() + 1 && outputCount == 1 && std::all_of(inputs, inputs + inputCount, [](SpeakerArrangement input) { return input == SpeakerArr::kStereo; }) && outputs[0] == SpeakerArr::kStereo;
 			return fits ? kResultTrue : kResultFalse;
 		}
 		tresult PLUGIN_API getBusArrangement(BusDirection, int32, SpeakerArrangement& arrangement) override {
@@ -205,8 +208,8 @@ namespace {
 				for (Event in = {}; data.inputEvents->getEvent(event, in) == kResultOk && in.sampleOffset <= i; ++event)
 					Receive(in, data);
 				for (int32 channel = 0; channel < 2; ++channel) {
-					const float dry = data.inputs[0].channelBuffers32[channel][i];
-					const float side = data.inputs[1].channelBuffers32[channel][i];
+					const float dry = sOnlySide ? 0.0f : data.inputs[0].channelBuffers32[channel][i];
+					const float side = sLog.sideActive ? data.inputs[GetSide()].channelBuffers32[channel][i] : 0.0f;
 					const float out = dry * (float)sValues[Gain] + (float)mKeys.count() * 0.1f * (float)sValues[Tone] + side * (float)sValues[Side];
 					data.outputs[0].channelBuffers32[channel][i] = out;
 					loudest = std::max(loudest, std::abs(out));
@@ -239,7 +242,10 @@ namespace {
 		static double sValues[kParams];
 		static uint32 sLatency;
 		static bool sNags;
+		static bool sOnlySide;
 	private:
+		static int32 GetSide() { return sOnlySide ? 0 : 1; }
+
 		void Receive(const Event& in, ProcessData& data) {
 			const int64 at = sLog.frames + in.sampleOffset;
 			if (in.type == Event::kNoteOnEvent) {
@@ -269,6 +275,7 @@ namespace {
 	double Component::sValues[kParams];
 	uint32 Component::sLatency = 0;
 	bool Component::sNags = false;
+	bool Component::sOnlySide = false;
 
 	class Controller;
 	Controller* sController = nullptr;
@@ -493,6 +500,10 @@ namespace {
 			case TestPluginAct::Nag:
 				Component::sNags = true;
 				break;
+			case TestPluginAct::OnlySide:
+				Component::sOnlySide = true;
+				mHandler->restartComponent(kIoChanged);
+				break;
 			}
 		}
 		void AskForRestart() {
@@ -553,6 +564,7 @@ namespace {
 				std::copy_n(kDefaults, (int)kParams, Component::sValues);
 				Component::sLatency = 0;
 				Component::sNags = false;
+				Component::sOnlySide = false;
 				made = owned((IComponent*)new Component());
 			}
 			return made->queryInterface(*(const TUID*)interfaceID, object);

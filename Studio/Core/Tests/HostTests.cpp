@@ -133,6 +133,7 @@ namespace daw::test {
 
 	TEST_P(HostBothTest, ReceivesSidechain) {
 		HostRig rig(GetParam());
+		rig.plugin->UseSidechain(true);
 		rig.side = 0.25f;
 		rig.plugin->SetValue(Key(2), 1.0);
 		EXPECT_FLOAT_EQ(rig.Run(2).left[400], 0.75f);
@@ -580,6 +581,28 @@ namespace daw::test {
 			EXPECT_EQ(changes.getParameterCount(), 300);
 			EXPECT_EQ(changes.Open(77), nullptr);
 		}
+	}
+
+	TEST(VST3HostTest, SidechainNeedsSource) {
+		HostRig rig("TestVST3.vst3");
+		EXPECT_EQ(rig.log->sideActive, 0);
+		rig.plugin->UseSidechain(true);
+		EXPECT_EQ(rig.log->sideActive, 1);
+		rig.plugin->SetUp(44100.0, false);
+		EXPECT_EQ(rig.log->sideActive, 1);
+		rig.plugin->UseSidechain(false);
+		EXPECT_EQ(rig.log->sideActive, 0);
+	}
+
+	TEST(VST3HostTest, OnlyInputCanBeSidechain) {
+		HostRig rig("TestVST3.vst3");
+		rig.Do(TestPluginAct::OnlySide);
+		rig.plugin->Update();
+		rig.plugin->UseSidechain(true);
+		EXPECT_TRUE(rig.plugin->HasSidechain());
+		rig.plugin->SetValue(1002, 1.0);
+		rig.side = 0.125f;
+		EXPECT_FLOAT_EQ(rig.Run(1).left[10], 0.125f);
 	}
 
 	TEST(VST3HostTest, NotesKeepIDs) {

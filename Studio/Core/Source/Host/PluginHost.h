@@ -66,6 +66,7 @@ namespace daw {
 			PluginRef ref;
 			std::shared_ptr<PluginStateCell> cell;
 			std::shared_ptr<PluginInstance> instance;
+			bool listens = false;
 			std::vector<f64> shown;
 			bool present = false;
 			f64 left = 0.0;

@@ -221,6 +221,27 @@ namespace daw::test {
 		EXPECT_EQ(PluginExports(MakeRef(VST2("TestVST2"))).log->instances, 1);
 	}
 
+	TEST(PluginHostTest, SidechainFollowsSource) {
+		HostSong stage;
+		const TrackID kick = stage.song.AddTrack("Kick");
+		const DeviceID device = stage.Add(stage.song.AddTrack("Bass"), "TestVST3.vst3");
+		stage.Settle();
+		const TestPluginLog& log = *PluginExports(MakeRef("TestVST3.vst3")).log;
+		EXPECT_EQ(log.sideActive, 0);
+		const Ref<Project> before = stage.song.project;
+		stage.song.Apply([&](Draft& draft) { edits::SetSidechainSource(draft, device, kick); });
+		stage.Update();
+		EXPECT_EQ(log.sideActive, 1);
+		HostSong other;
+		other.song.project = stage.song.project;
+		stage.host.Clear();
+		other.Settle();
+		EXPECT_EQ(log.sideActive, 1);
+		other.song.project = before;
+		other.Update();
+		EXPECT_EQ(log.sideActive, 0);
+	}
+
 	HIDDEN_TEST(PluginHostTest, WindowsShowDrivenValues) {
 		HostSong stage;
 		const DeviceID device = stage.Add(stage.song.AddTrack(), "TestVST3.vst3");

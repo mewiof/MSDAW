@@ -57,6 +57,9 @@ namespace daw {
 			}
 			slot.cell = plugin.state;
 			slot.ref = plugin.ref;
+			slot.listens = (bool)plugin.sidechain.source;
+			if (slot.instance)
+				slot.instance->UseSidechain(slot.listens);
 			if (slot.state == State::Waiting)
 				mQueue.push_back(device.id);
 		});
@@ -186,6 +189,7 @@ namespace daw {
 		if (!slot.instance)
 			return;
 		slot.state = State::Running;
+		slot.instance->UseSidechain(slot.listens);
 		slot.shown.assign(slot.instance->GetParamCount(), std::numeric_limits<f64>::quiet_NaN());
 		slot.blocks = 0;
 		slot.clean = true;

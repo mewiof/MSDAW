@@ -47,6 +47,7 @@ struct TestPluginLog {
 	double cycleEnd;
 	std::int32_t numerator;
 	std::int32_t denominator;
+	std::int32_t sideActive;
 
 	std::int32_t eventCount;
 	Event events[1024];
@@ -83,6 +84,7 @@ enum class TestPluginAct : std::int32_t {
 	Resize,
 	Thump,
 	Nag,
+	OnlySide,
 };
 
 using TestPluginGetLog = TestPluginLog* (*)();

@@ -75,6 +75,7 @@ namespace daw {
 			void SetValue(ParamKey key, f64 value) override;
 
 			PluginState SaveState() override;
+			void UseSidechain(bool on) override;
 
 			void IdleEditor() override {
 				if (mWindow)
@@ -150,6 +151,7 @@ namespace daw {
 			Buses mInputs;
 			Buses mOutputs;
 			bool mTakesNotes = false;
+			bool mListens = false;
 			vst3::ParameterChanges mChanges;
 			vst3::ParameterChanges mMadeChanges;
 			vst3::EventList mEvents{MIDIList::kCapacity + HeldNotes::kCapacity};
@@ -406,12 +408,12 @@ namespace daw {
 					buses.main = i;
 				if (info.busType == vst::kAux && buses.side < 0)
 					buses.side = i;
-				mComponent->activateBus(vst::kAudio, direction, i, bus.channels > 0);
+				// plugins listen to an active sidechain even if nothing is connected
+				const bool isUsed = direction == vst::kOutput || i == buses.main || (i == buses.side && mListens);
+				mComponent->activateBus(vst::kAudio, direction, i, isUsed && bus.channels > 0);
 			}
-			if (buses.main < 0 && count > 0)
+			if (direction == vst::kOutput && buses.main < 0 && count > 0)
 				buses.main = 0;
-			if (buses.side == buses.main)
-				buses.side = -1;
 			buses.audio.assign((usize)channels * kBlockFrames, 0.0f);
 			for (u32 i = 0; i < channels; ++i)
 				buses.channels.push_back(buses.audio.data() + (usize)i * kBlockFrames);
@@ -429,6 +431,11 @@ namespace daw {
 		}
 		mTakesNotes = mComponent->getBusCount(vst::kEvent, vst::kInput) > 0;
 		mHasSidechain = mInputs.side >= 0;
+	}
+
+	void VST3Plugin::UseSidechain(bool on) {
+		if (std::exchange(mListens, on) != on && mHasSidechain)
+			RestartRunning();
 	}
 
 	void VST3Plugin::Stop() {

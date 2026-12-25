@@ -108,6 +108,10 @@ namespace daw::test {
 		EXPECT_EQ(screen::FindClips(Get(), lanes, high, low, 8.5, 3.5), (std::vector{b, c}));
 		document.view.tracks[group].folded = true;
 		EXPECT_EQ(screen::FindClips(Get(), GetLanes(), first, last, 0.0, 100.0), std::vector{a});
+		EXPECT_EQ(screen::FindClips(Get(), GetLanes(), first, high, 0.0, 100.0), std::vector{a});
+		EXPECT_EQ(screen::FindClips(Get(), GetLanes(), TrackID::New(), last, 0.0, 100.0), std::vector<ClipID>());
+		document.Apply("Remove", [&](Draft& draft) { edits::RemoveTracks(draft, {low}); });
+		EXPECT_EQ(screen::FindClips(Get(), lanes, first, last, 0.0, 100.0), (std::vector{a, c}));
 	}
 
 	TEST_F(ScreenTest, BlockMovesTogether) {
@@ -215,6 +219,11 @@ namespace daw::test {
 		EXPECT_EQ(shown(first), (ParamRef{first, (ParamKey)MixerParam::Volume, {}}));
 		document.view.tracks[first].shown = {last, (ParamKey)MixerParam::Pan, "Pan"};
 		EXPECT_EQ(shown(first), (ParamRef{first, (ParamKey)MixerParam::Volume, {}}));
+		const Ref<Device> rack = MakeDevice("Rack");
+		document.Apply("Test", [&](Draft& draft) { edits::InsertDevice(draft, first, 0, rack); });
+		const ParamRef pan = {rack->GetRack()->chains.front()->id, (ParamKey)MixerParam::Pan, "Pan"};
+		document.view.tracks[first].shown = pan;
+		EXPECT_EQ(shown(first), pan);
 	}
 
 	TEST_F(ScreenTest, MasterIsBelowLanes) {

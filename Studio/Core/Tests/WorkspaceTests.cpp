@@ -55,6 +55,15 @@ namespace daw::test {
 		EXPECT_EQ(workspace.tracks.GetFocus(), document.Get().master->id);
 	}
 
+	TEST_F(WorkspaceTest, DeletedTrackSelectsShownGroup) {
+		const TrackID group = document.Apply("Group", [&](Draft& draft) { return edits::GroupTracks(draft, {a, b}); });
+		document.view.tracks[group].folded = true;
+		workspace.SelectTrack(c);
+		workspace.Update(document);
+		Remove(c);
+		EXPECT_EQ(workspace.tracks.GetFocus(), group);
+	}
+
 	TEST_F(WorkspaceTest, NewDeviceGoesAfterFocused) {
 		const Ref<Device> eq = MakeDevice("EQEight");
 		const Ref<Device> rack = MakeDevice("Rack");
@@ -144,11 +153,77 @@ namespace daw::test {
 		workspace.SelectClips(document.Get(), {other});
 		EXPECT_TRUE(workspace.notes.IsEmpty());
 
+		document.view.tracks[a].automation = true;
 		workspace.SelectPoints(volume, {point});
 		EXPECT_TRUE(workspace.clips.IsEmpty());
 		document.Apply("Clear", [&](Draft& draft) { edits::ClearCurve(draft, volume); });
 		workspace.Update(document);
 		EXPECT_TRUE(workspace.points.IsEmpty());
+	}
+
+	TEST_F(WorkspaceTest, SelectedNotesFollowFocus) {
+		ClipID clip, linked, other;
+		NoteID note, second;
+		document.Apply("Fill", [&](Draft& draft) {
+			clip = edits::AddMIDIClip(draft, a, 0.0, 4.0, "Clip", {{NoteID::New(), 0.0}, {NoteID::New(), 1.0}});
+			linked = edits::AddMIDIClip(draft, a, 4.0, 4.0, "Linked");
+			other = edits::AddMIDIClip(draft, a, 8.0, 4.0, "Other");
+			const SequenceID sequence = find::ClipByID(draft.Get(), clip).clip->GetMIDI()->sequence;
+			draft.EditClip(linked)->content = MIDIClip{sequence, 4.0, 0.0};
+			note = find::SequenceByID(draft.Get(), sequence)->notes[0].id;
+			second = find::SequenceByID(draft.Get(), sequence)->notes[1].id;
+		});
+		workspace.SelectClips(document.Get(), {clip, linked, other}, clip);
+		workspace.notes.Set({note, second}, note);
+		workspace.Update(document);
+		EXPECT_EQ(workspace.notes.GetCount(), 2u);
+		workspace.clips.Focus(linked);
+		workspace.Update(document);
+		EXPECT_EQ(workspace.notes.GetCount(), 2u);
+		document.Apply("Delete", [&](Draft& draft) { edits::DeleteNotes(draft, find::ClipByID(draft.Get(), clip).clip->GetMIDI()->sequence, {note}); });
+		workspace.Update(document);
+		EXPECT_EQ(workspace.notes.Get(), std::vector{second});
+		workspace.clips.Focus(other);
+		workspace.Update(document);
+		EXPECT_TRUE(workspace.notes.IsEmpty());
+	}
+
+	TEST_F(WorkspaceTest, SelectedPointsAreOnShownCurve) {
+		const ParamRef volume = {a, (ParamKey)MixerParam::Volume, {}};
+		const PointID point = document.Apply("Add", [&](Draft& draft) { return edits::AddPoint(draft, volume, 1.0, -6.0); });
+		TrackView& view = document.view.tracks[a];
+		const auto select = [&] {
+			view.automation = true;
+			view.shown = volume;
+			workspace.SelectPoints(volume, {point});
+			workspace.Update(document);
+			return workspace.points.GetCount();
+		};
+		EXPECT_EQ(select(), 1u);
+		view.shown = {a, (ParamKey)MixerParam::Pan, {}};
+		workspace.Update(document);
+		EXPECT_TRUE(workspace.points.IsEmpty());
+		EXPECT_FALSE(workspace.curve.owner);
+		EXPECT_EQ(select(), 1u);
+		view.automation = false;
+		workspace.Update(document);
+		EXPECT_TRUE(workspace.points.IsEmpty());
+	}
+
+	TEST_F(WorkspaceTest, SelectedDevicesAreOnShownTrack) {
+		const Ref<Device> device = MakeDevice("Limiter");
+		document.Apply("Insert", [&](Draft& draft) { edits::InsertDevice(draft, b, 0, device); });
+		document.Apply("Move", [&](Draft& draft) { edits::MoveDevices(draft, {device->id}, a, 0); });
+		workspace.SelectDevice(a, device->id);
+		workspace.Update(document);
+		EXPECT_EQ(workspace.devices.GetCount(), 1u);
+		document.Undo();
+		workspace.Update(document);
+		EXPECT_TRUE(workspace.devices.IsEmpty());
+		workspace.SelectDevice(b, device->id);
+		workspace.tracks.Toggle(c);
+		workspace.Update(document);
+		EXPECT_TRUE(workspace.devices.IsEmpty());
 	}
 
 	TEST_F(WorkspaceTest, TrackChangeClearsDeviceSelection) {

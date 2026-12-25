@@ -178,6 +178,7 @@ VST2 (separate ABI declaration) + VST3 behind `PluginInstance` (parameters, stat
 - Controls use a `ValueSource` (a parameter or a number behind functions)
 - `TimeCanvas` = ruler/grid/zoom/scrolling/playhead of the arrangement + piano roll
 - `Mapper` (picks controls for macros/modulators) + `Readouts` (analyzers) belong to the session (not to cards)
+- `Workspace` drops selected notes/devices/points that aren't shown anymore (other clip/track/parameter)
 - `Hint` = tooltip for drawn things. Toolkit tooltips only work on elements
 - `Popup` roots don't inherit styles of the window (use `Kit::Popup`)
 - Style sheet: 1 class per rule. The engine reads `.a.b` as `.b` with a higher rank, a comma list as 1 name (no errors for both)

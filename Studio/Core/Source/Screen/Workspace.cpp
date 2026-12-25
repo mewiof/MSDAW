@@ -2,11 +2,29 @@
 
 #include "Edit/CurveEdits.h"
 #include "Edit/DeviceEdits.h"
+#include "Screen/LaneLayout.h"
 
 #include <algorithm>
 #include <unordered_set>
 
 namespace daw {
+	namespace {
+		template <typename ID, typename Walk>
+		void KeepExisting(Selection<ID>& selection, Walk&& walk) {
+			if (selection.IsEmpty())
+				return;
+			std::vector<ID> found;
+			walk([&](ID id) {
+				if (selection.Contains(id))
+					found.push_back(id);
+			});
+			if (found.size() == selection.GetCount())
+				return;
+			const std::unordered_set<ID> exists(found.begin(), found.end());
+			selection.Prune([&](ID id) { return exists.contains(id); });
+		}
+	}
+
 	void Workspace::SelectTrack(TrackID track) {
 		if (track != tracks.GetFocus())
 			devices.Clear();
@@ -57,6 +75,10 @@ namespace daw {
 
 	void Workspace::Update(const Document& document) {
 		const Project& project = document.Get();
+		if (curve.owner && !screen::IsShown(project, document.view, curve)) {
+			curve = {};
+			points.Clear();
+		}
 		if (document.GetSerial() != mSerial || !mProject) {
 			mSerial = document.GetSerial();
 			tracks.Select(project.tracks.empty() ? project.master->id : project.tracks.front()->id);
@@ -66,52 +88,49 @@ namespace daw {
 			points.Clear();
 			area = Area::Arrangement;
 			reveal = {};
-		} else if (document.GetRef() == mProject) {
+		} else if (document.GetRef() == mProject && tracks.GetFocus() == mTrack && clips.GetFocus() == mClip) {
 			return;
 		}
 
-		std::unordered_set<TrackID> allTracks;
-		std::unordered_set<ClipID> allClips;
-		std::unordered_set<DeviceID> allDevices;
-		const auto add = [&](const Track& track) {
-			allTracks.insert(track.id);
-			for (const Ref<Clip>& clip : track.clips)
-				allClips.insert(clip->id);
-			find::ForEachDevice(track.devices, [&](const Device& device) { allDevices.insert(device.id); });
-		};
-		add(*project.master);
-		find::ForEachTrack(project.tracks, [&](const Track& track, u32) { add(track); });
-
 		const TrackID lost = tracks.GetFocus();
-		tracks.Prune([&](TrackID id) { return allTracks.contains(id); });
+		KeepExisting(tracks, [&](const auto& visit) {
+			visit(project.master->id);
+			find::ForEachTrack(project.tracks, [&](const Track& track, u32) { visit(track.id); });
+		});
 		if (tracks.IsEmpty()) {
 			const auto at = std::ranges::find(mLanes, lost);
-			const auto exists = [&](TrackID id) { return allTracks.contains(id); };
+			const auto exists = [&](TrackID id) { return find::TrackByID(project, id) != nullptr; };
 			const auto below = std::find_if(at, mLanes.end(), exists);
 			const auto above = std::find_if(std::make_reverse_iterator(at), mLanes.rend(), exists);
-			tracks.Select(below != mLanes.end() ? *below : above != mLanes.rend() ? *above : project.master->id);
+			const LaneLayout lanes(project, document.view, {});
+			const Lane* next = lanes.FindShown(project, below != mLanes.end() ? *below : above != mLanes.rend() ? *above : TrackID());
+			tracks.Select(next ? next->track : project.master->id);
 		}
-		if (tracks.GetFocus() != lost)
-			devices.Clear();
-		clips.Prune([&](ClipID id) { return allClips.contains(id); });
-		devices.Prune([&](DeviceID id) { return allDevices.contains(id); });
-
-		if (!notes.IsEmpty()) {
+		KeepExisting(clips, [&](const auto& visit) {
+			find::ForEachTrack(project.tracks, [&](const Track& track, u32) {
+				for (const Ref<Clip>& clip : track.clips)
+					visit(clip->id);
+			});
+		});
+		KeepExisting(devices, [&](const auto& visit) { find::ForEachDevice(find::TrackByID(project, tracks.GetFocus())->devices, [&](const Device& device) { visit(device.id); }); });
+		KeepExisting(notes, [&](const auto& visit) {
 			const ClipPlace place = find::ClipByID(project, clips.GetFocus());
-			const Sequence* sequence = place && place.clip->GetMIDI() ? find::SequenceByID(project, place.clip->GetMIDI()->sequence) : nullptr;
-			std::unordered_set<NoteID> allNotes;
-			if (sequence) {
+			const MIDIClip* midi = place ? place.clip->GetMIDI() : nullptr;
+			if (const Sequence* sequence = midi ? find::SequenceByID(project, midi->sequence) : nullptr) {
 				for (const Note& note : sequence->notes)
-					allNotes.insert(note.id);
+					visit(note.id);
 			}
-			notes.Prune([&](NoteID id) { return allNotes.contains(id); });
-		}
-		if (!points.IsEmpty()) {
-			const Curve* shown = edits::FindCurve(project, curve);
-			points.Prune([&](PointID id) { return shown && std::ranges::find(shown->points, id, &CurvePoint::id) != shown->points.end(); });
-		}
+		});
+		KeepExisting(points, [&](const auto& visit) {
+			if (const Curve* shown = edits::FindCurve(project, curve)) {
+				for (const CurvePoint& point : shown->points)
+					visit(point.id);
+			}
+		});
 
 		mProject = document.GetRef();
 		mLanes = edits::GetLanes(project);
+		mTrack = tracks.GetFocus();
+		mClip = clips.GetFocus();
 	}
 }

@@ -41,18 +41,31 @@ namespace daw {
 		return lane == mLanes.end() ? nullptr : &*lane;
 	}
 
+	const Lane* LaneLayout::FindShown(const Project& project, TrackID track) const {
+		const Lane* lane = Find(track);
+		for (const Track* parent = find::ParentOf(project, track); !lane && parent; parent = find::ParentOf(project, parent->id))
+			lane = Find(parent->id);
+		return lane;
+	}
+
 	ParamRef screen::GetShownParam(const Project& project, const ProjectView& view, TrackID track) {
 		if (const auto look = view.tracks.find(track); look != view.tracks.end() && look->second.shown.owner) {
-			const Track* owner = find::TrackOfOwner(project, look->second.shown.owner);
-			if (owner && owner->id == track)
+			const Track* host = find::TrackByID(project, track);
+			if (host && find::HasOwner(*host, look->second.shown.owner))
 				return look->second.shown;
 		}
 		return {track, (ParamKey)MixerParam::Volume, "Volume"};
 	}
 
+	bool screen::IsShown(const Project& project, const ProjectView& view, const ParamRef& param) {
+		const Track* track = find::TrackOfOwner(project, param.owner);
+		const auto look = track ? view.tracks.find(track->id) : view.tracks.end();
+		return look != view.tracks.end() && look->second.automation && GetShownParam(project, view, track->id) == param;
+	}
+
 	std::vector<ClipID> screen::FindClips(const Project& project, const LaneLayout& lanes, TrackID from, TrackID to, f64 start, f64 end) {
-		const Lane* first = lanes.Find(from);
-		const Lane* last = lanes.Find(to);
+		const Lane* first = lanes.FindShown(project, from);
+		const Lane* last = lanes.FindShown(project, to);
 		if (!first || !last)
 			return {};
 		if (first > last)
@@ -62,7 +75,10 @@ namespace daw {
 		const TempoMap tempo = MakeTempoMap(project);
 		std::vector<ClipID> found;
 		for (const Lane* lane = first; lane <= last; ++lane) {
-			for (const Ref<Clip>& clip : find::TrackByID(project, lane->track)->clips) {
+			const Track* track = find::TrackByID(project, lane->track);
+			if (!track)
+				continue;
+			for (const Ref<Clip>& clip : track->clips) {
 				if (clip->start < end - curves::kBeatEpsilon && clips::GetEnd(*clip, tempo) > start + curves::kBeatEpsilon)
 					found.push_back(clip->id);
 			}

@@ -58,5 +58,7 @@ namespace daw {
 		Ref<Project> mProject;
 		u32 mSerial = 0;
 		std::vector<TrackID> mLanes;
+		TrackID mTrack;
+		ClipID mClip;
 	};
 }

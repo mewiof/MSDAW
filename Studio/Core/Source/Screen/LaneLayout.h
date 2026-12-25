@@ -32,6 +32,7 @@ namespace daw {
 		f64 GetHeight() const { return mLanes.empty() ? 0.0 : mLanes.back().GetBottom(); }
 		const Lane* At(f64 y) const;
 		const Lane* Find(TrackID track) const;
+		const Lane* FindShown(const Project& project, TrackID track) const;
 		const Lane* Nearest(f64 y) const;
 	private:
 		std::vector<Lane> mLanes;
@@ -39,6 +40,7 @@ namespace daw {
 
 	namespace screen {
 		ParamRef GetShownParam(const Project& project, const ProjectView& view, TrackID track);
+		bool IsShown(const Project& project, const ProjectView& view, const ParamRef& param);
 
 		std::vector<ClipID> FindClips(const Project& project, const LaneLayout& lanes, TrackID from, TrackID to, f64 start, f64 end);
 	}

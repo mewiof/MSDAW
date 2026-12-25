@@ -13,6 +13,14 @@
 namespace daw {
 	namespace {
 		constexpr std::string_view kMark = "Loading ";
+
+		// no flush (only has to survive a crash of the app)
+		void Write(const std::filesystem::path& path, const std::string& text) {
+			if (std::FILE* file = OpenToWrite(path)) {
+				std::fwrite(text.data(), 1, text.size(), file);
+				std::fclose(file);
+			}
+		}
 	}
 
 	LoadGuard::LoadGuard(std::filesystem::path folder) : mFolder(std::move(folder)) {
@@ -53,13 +61,13 @@ namespace daw {
 		std::string text;
 		for (const std::string& plugin : mSuspects)
 			text += plugin + "\n";
-		(void)WriteFileAtomic(GetList(), text);
+		Write(GetList(), text);
 	}
 
 	Status LoadGuard::Begin(const std::string& plugin) {
 		if (std::ranges::find(mSuspects, plugin) != mSuspects.end())
 			return Status::Error("the app crashed on the last load of this plugin");
-		(void)WriteFileAtomic(GetMark(), plugin);
+		Write(GetMark(), plugin);
 		return {};
 	}
 

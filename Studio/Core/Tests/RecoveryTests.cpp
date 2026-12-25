@@ -116,6 +116,9 @@ namespace daw::test {
 		LoadGuard running(folder);
 		EXPECT_FALSE(running.Begin(plugin));
 		ASSERT_TRUE(running.Begin("Other.dll"));
+		std::string mark;
+		ASSERT_TRUE(ReadFile(folder / std::format("Loading {}.txt", GetProcessNumber()), mark));
+		EXPECT_EQ(mark, "Other.dll");
 		LoadGuard guard(folder);
 		running.End();
 		EXPECT_FALSE(guard.Begin(plugin));

@@ -35,9 +35,7 @@ namespace daw {
 		}
 	}
 
-	std::filesystem::path Recovery::GetFile() const {
-		return mFolder / std::format("{}-{}.msdaw", GetProcessNumber(), GetProcessStart(GetProcessNumber()));
-	}
+	Recovery::Recovery(std::filesystem::path folder, Document& document, PluginHost& plugins, Background& background) : mFolder(std::move(folder)), mFile(mFolder / std::format("{}-{}.msdaw", GetProcessNumber(), GetProcessStart(GetProcessNumber()))), mDocument(document), mPlugins(plugins), mBackground(background) {}
 
 	std::filesystem::path Recovery::GetNote(const std::filesystem::path& file) {
 		std::filesystem::path note = file;
@@ -89,9 +87,8 @@ namespace daw {
 			return status;
 		warnings = file.warnings;
 		mDocument.Restore(std::move(file), copy.original, copy.name);
+		StartOver();
 		mRestored = copy.file;
-		mWritten = nullptr;
-		mNext = -1.0;
 		return {};
 	}
 
@@ -99,14 +96,9 @@ namespace daw {
 		Remove(copy.file, GetNote(copy.file));
 	}
 
-	bool Recovery::IsStale(const Device& device) {
-		const PluginInstance* plugin = mPlugins.Find(device.id);
-		if (!plugin)
-			return false;
-		const Device*& asked = mAsked[device.id];
-		if (plugin->IsEditorOpen())
-			asked = nullptr;
-		return asked != &device;
+	bool Recovery::IsStale(const Device& device) const {
+		const auto asked = mAsked.find(device.id);
+		return mPlugins.Find(device.id) && (asked == mAsked.end() || asked->second != &device);
 	}
 
 	void Recovery::Update(f64 seconds, bool busy) {
@@ -118,6 +110,11 @@ namespace daw {
 			mNext = -1.0;
 			return;
 		}
+		// a preset can change a plugin without a new version
+		std::erase_if(mAsked, [this](const auto& entry) {
+			const PluginInstance* plugin = mPlugins.Find(entry.first);
+			return plugin && plugin->IsEditorOpen();
+		});
 		if (mNext < 0.0)
 			mNext = seconds + kInterval;
 		if (busy || mWriting || seconds < mNext)
@@ -150,6 +147,7 @@ namespace daw {
 	void Recovery::Write() {
 		mWritten = mDocument.GetRef();
 		mWriting = true;
+		mWanted = std::make_shared<std::atomic<bool>>(true);
 		std::erase_if(mAsked, [this](const auto& entry) { return find::DeviceByID(*mWritten, entry.first).device != entry.second; });
 		JSONWriter note;
 		note.BeginObject();
@@ -157,33 +155,40 @@ namespace daw {
 		note.Field("path", PathText(mDocument.GetPath()));
 		note.EndObject();
 		mBackground.Run(
-			[project = Freeze(mWritten), view = mDocument.view, note = note.TakeText(), file = GetFile()] {
+			[project = Freeze(mWritten), view = mDocument.view, note = note.TakeText(), file = mFile, wanted = mWanted] {
 				std::error_code error;
 				std::filesystem::create_directories(file.parent_path(), error);
-				const Status status = WriteFileAtomic(file, WriteProject(*project, view, {}));
-				return status ? WriteFileAtomic(GetNote(file), note) : status;
+				Status status = WriteFileAtomic(file, WriteProject(*project, view, {}));
+				if (status)
+					status = WriteFileAtomic(GetNote(file), note);
+				// not in the finish, a closing app doesn't run it
+				if (!*wanted)
+					Remove(file, GetNote(file));
+				return status;
 			},
-			[this, generation = mGeneration, file = GetFile()](const Status& status) {
+			[this, wanted = mWanted](const Status& status) {
 				mWriting = false;
 				if (!status)
 					LogWarning("couldn't write a recovery copy: {}", status.message);
-				if (generation != mGeneration)
-					Remove(file, GetNote(file));
-				else if (status)
+				else if (*wanted)
 					DropRestored();
 			});
 	}
 
-	void Recovery::Forget() {
-		if (mFolder.empty())
-			return;
-		++mGeneration;
+	void Recovery::StartOver() {
+		*mWanted = false;
 		mWritten = nullptr;
 		mAsking = false;
 		mAsk.clear();
 		mAsked.clear();
 		mNext = -1.0;
-		Remove(GetFile(), GetNote(GetFile()));
+	}
+
+	void Recovery::Forget() {
+		if (mFolder.empty())
+			return;
+		StartOver();
+		Remove(mFile, GetNote(mFile));
 		DropRestored();
 	}
 

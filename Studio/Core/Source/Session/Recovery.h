@@ -4,7 +4,9 @@
 #include "Host/PluginHost.h"
 #include "Session/Document.h"
 
+#include <atomic>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -21,7 +23,7 @@ namespace daw {
 			std::filesystem::file_time_type time;
 		};
 
-		Recovery(std::filesystem::path folder, Document& document, PluginHost& plugins, Background& background) : mFolder(std::move(folder)), mDocument(document), mPlugins(plugins), mBackground(background) {}
+		Recovery(std::filesystem::path folder, Document& document, PluginHost& plugins, Background& background);
 
 		std::vector<Copy> Find() const;
 		Status Restore(const Copy& copy, std::vector<std::string>& warnings);
@@ -30,14 +32,15 @@ namespace daw {
 		void Update(f64 seconds, bool busy);
 		void Forget();
 	private:
-		std::filesystem::path GetFile() const;
 		static std::filesystem::path GetNote(const std::filesystem::path& file);
 		static bool IsLeftBehind(const std::filesystem::path& file);
-		bool IsStale(const Device& device);
+		bool IsStale(const Device& device) const;
 		void Write();
+		void StartOver();
 		void DropRestored();
 
 		std::filesystem::path mFolder;
+		std::filesystem::path mFile;
 		Document& mDocument;
 		PluginHost& mPlugins;
 		Background& mBackground;
@@ -47,7 +50,7 @@ namespace daw {
 		std::unordered_map<DeviceID, const Device*> mAsked;
 		Ref<Project> mWritten;
 		std::filesystem::path mRestored;
-		u32 mGeneration = 0;
+		std::shared_ptr<std::atomic<bool>> mWanted = std::make_shared<std::atomic<bool>>(true);
 		bool mWriting = false;
 	};
 }

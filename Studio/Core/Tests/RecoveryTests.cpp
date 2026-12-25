@@ -4,6 +4,9 @@
 
 #include <gtest/gtest.h>
 
+#include <cstring>
+#include <future>
+
 namespace daw::test {
 	namespace {
 		constexpr const char* kDead = "3";
@@ -24,12 +27,32 @@ namespace daw::test {
 			return count;
 		}
 
+		ProjectFile Read(const std::filesystem::path& folder) {
+			ProjectFile file;
+			std::error_code error;
+			for (const auto& entry : std::filesystem::directory_iterator(folder, error)) {
+				if (entry.path().extension() == ".msdaw")
+					EXPECT_TRUE(LoadProject(entry.path(), file));
+			}
+			return file;
+		}
+
 		void WriteCopy(SessionRig& rig) {
 			rig.seconds += Recovery::kInterval;
 			rig.Tick(5);
 			rig.session.GetBackground().Drain();
 			rig.Tick();
 		}
+
+		struct Gate {
+			std::promise<void> open;
+
+			explicit Gate(Background& background) {
+				const std::shared_future<void> opened = open.get_future().share();
+				for (u32 i = 0; i < 2; ++i)
+					background.Run([opened] { opened.wait(); });
+			}
+		};
 	}
 
 	HIDDEN_TEST(RecoveryTest, RestoresUnsavedWork) {
@@ -91,6 +114,49 @@ namespace daw::test {
 		EXPECT_EQ(Count(rig.folder / "Recovery"), 0u);
 	}
 
+	TEST(RecoveryTest, DiscardedWorkStaysGone) {
+		const std::filesystem::path folder = std::filesystem::temp_directory_path() / std::format("MSDAWDiscard{}", GetProcessNumber());
+		{
+			Session session({folder, {}, 0});
+			session.GetDocument().Apply("Add", [](Draft& draft) { return edits::AddTrack(draft); });
+			session.Update(1.0);
+			session.Update(1.0 + Recovery::kInterval);
+			while (!std::filesystem::exists(folder / "Recovery"))
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			session.GetRecovery().Forget();
+		}
+		EXPECT_EQ(Count(folder / "Recovery"), 0u);
+		std::filesystem::remove_all(folder);
+	}
+
+	TEST(RecoveryTest, RestoredCopyOutlivesOldWrite) {
+		SessionRig rig({}, [](const std::filesystem::path& folder) {
+			Song song;
+			song.AddTrack("Restored");
+			std::filesystem::create_directories(folder / "Recovery");
+			EXPECT_TRUE(SaveProject(folder / "Recovery" / "3.msdaw", *song.project, {}));
+		});
+		const std::filesystem::path folder = rig.folder / "Recovery";
+		rig.AddTrack("Other");
+		rig.Tick();
+		Gate gate(rig.session.GetBackground());
+		rig.seconds += Recovery::kInterval;
+		rig.Tick();
+		const std::vector<Recovery::Copy> copies = rig.session.GetRecovery().Find();
+		ASSERT_EQ(copies.size(), 1u);
+		std::vector<std::string> warnings;
+		ASSERT_TRUE(rig.session.Restore(copies[0], warnings));
+		gate.open.set_value();
+		rig.session.GetBackground().Drain();
+		rig.Tick();
+		EXPECT_EQ(Count(folder), 1u);
+		EXPECT_EQ(Read(folder).project->tracks[0]->name, "Restored");
+		WriteCopy(rig);
+		EXPECT_EQ(Count(folder), 2u);
+		EXPECT_EQ(Read(folder).project->tracks[0]->name, "Restored");
+		EXPECT_TRUE(rig.session.GetRecovery().Find().empty());
+	}
+
 	TEST(RecoveryTest, NumberAloneIsNotTheSameApp) {
 		SessionRig rig({}, [](const std::filesystem::path& folder) {
 			std::filesystem::create_directories(folder / "Recovery");
@@ -105,6 +171,22 @@ namespace daw::test {
 		rig.session.New();
 		EXPECT_EQ(Count(rig.folder / "Recovery"), 2u);
 		EXPECT_EQ(rig.session.GetRecovery().Find().size(), 1u);
+	}
+
+	HIDDEN_TEST(RecoveryTest, CopiesHavePresetsOfClosedWindows) {
+		SessionRig rig;
+		const DeviceID device = rig.AddPlugin(rig.AddTrack(), VST2("TestVST2"));
+		rig.Settle();
+		WriteCopy(rig);
+		rig.Do(device, TestPluginAct::LoadPreset, 0, 0.25);
+		rig.Tick(3);
+		rig.session.CloseEditor(device);
+		WriteCopy(rig);
+		const ProjectFile file = Read(rig.folder / "Recovery");
+		const Plugin& plugin = *find::DeviceByID(*file.project, SessionRig::FindPlugin(*file.project)).device->GetPlugin();
+		f32 value = 0.0f;
+		std::memcpy(&value, plugin.state->latest->data.data(), sizeof(value));
+		EXPECT_EQ(value, 0.25f);
 	}
 
 	TEST(LoadGuardTest, CrashedPluginIsNotReloaded) {

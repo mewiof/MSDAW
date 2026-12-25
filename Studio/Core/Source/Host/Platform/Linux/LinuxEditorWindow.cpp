@@ -164,6 +164,7 @@ namespace daw {
 		void OnMessage(const XClientMessageEvent& event);
 		void OnResize(const XConfigureEvent& event);
 		void OnKey(const XKeyEvent& event);
+		void ReleaseKeys();
 		void OnFocus(const XFocusChangeEvent& event);
 		void Embed(::Window window, i32 width, i32 height);
 		void SendToChild(long message) const { sDesktop->Send(child, child, "_XEMBED", {CurrentTime, message, 0, (long)handle, 0}); }
@@ -255,10 +256,20 @@ namespace daw {
 			onKey({code, down, (event.state & ControlMask) != 0, (event.state & ShiftMask) != 0, (event.state & Mod1Mask) != 0});
 	}
 
+	// a key up goes to the window with the focus
+	void EditorWindow::State::ReleaseKeys() {
+		for (unsigned key = 0; key < keys.size(); ++key) {
+			const u32 code = keys.test(key) ? TranslateKey(key) : 0;
+			if (onKey && code != 0)
+				onKey({code, false});
+		}
+		keys.reset();
+	}
+
 	void EditorWindow::State::OnFocus(const XFocusChangeEvent& event) {
 		if (event.mode == NotifyGrab || event.mode == NotifyUngrab)
 			return;
-		keys.reset();
+		ReleaseKeys();
 		// without a grab, keys go to the window under the pointer
 		const bool own = event.type == FocusIn && event.detail != NotifyVirtual && event.detail != NotifyNonlinearVirtual;
 		sDesktop->x.XUngrabKey(sDesktop->display, AnyKey, AnyModifier, handle);
@@ -343,6 +354,7 @@ namespace daw {
 	EditorWindow::~EditorWindow() {
 		if (!mState->handle)
 			return;
+		mState->ReleaseKeys();
 		std::erase(State::sWindows, mState.get());
 		sDesktop->x.XDestroyWindow(sDesktop->display, mState->handle);
 		sDesktop->x.XSync(sDesktop->display, False);

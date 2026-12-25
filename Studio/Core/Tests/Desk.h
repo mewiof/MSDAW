@@ -22,6 +22,8 @@ namespace daw::test {
 	void CloseAppWindow(void* window);
 
 	void AskToClose(void* window);
+	void FocusWindow(void* window);
+	void HoldSpace(void* window);
 	void PressSpace(void* window);
 	void DragBottom(void* window, i32 pixels);
 	bool IsResizable(void* window);

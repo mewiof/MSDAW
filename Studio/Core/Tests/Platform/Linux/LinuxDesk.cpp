@@ -98,14 +98,21 @@ namespace daw::test {
 		x.XSendEvent(x.display, (::Window)window, False, NoEventMask, &event);
 	}
 
-	void PressSpace(void* window) {
+	void FocusWindow(void* window) {
+		const X11& x = GetX();
+		const auto focus = (int (*)(::Display*, ::Window, int, Time))dlsym(dlopen("libX11.so.6", RTLD_LAZY), "XSetInputFocus");
+		focus(x.display, (::Window)window, RevertToParent, CurrentTime);
+		PumpMessages();
+	}
+
+	static void SendSpace(void* window, std::initializer_list<int> types) {
 		const X11& x = GetX();
 		KeyCode space = 0;
 		for (u32 code = 8; code < 256 && space == 0; ++code) {
 			if (x.XkbKeycodeToKeysym(x.display, (KeyCode)code, 0, 0) == XK_space)
 				space = (KeyCode)code;
 		}
-		for (const int type : {KeyPress, KeyPress, KeyRelease}) {
+		for (const int type : types) {
 			XEvent event = {};
 			event.xkey.type = type;
 			event.xkey.window = (::Window)window;
@@ -113,6 +120,14 @@ namespace daw::test {
 			x.XSendEvent(x.display, (::Window)window, False, type == KeyPress ? KeyPressMask : KeyReleaseMask, &event);
 		}
 		PumpMessages();
+	}
+
+	void HoldSpace(void* window) {
+		SendSpace(window, {KeyPress});
+	}
+
+	void PressSpace(void* window) {
+		SendSpace(window, {KeyPress, KeyPress, KeyRelease});
 	}
 
 	void DragBottom(void* window, i32 pixels) {

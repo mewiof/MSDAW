@@ -3,6 +3,7 @@
 #include "Base/Platform/Windows/WindowsText.h"
 
 #include <algorithm>
+#include <bitset>
 #include <cstdlib>
 
 #define WIN32_LEAN_AND_MEAN
@@ -50,9 +51,11 @@ namespace daw {
 		bool native = true;
 		bool placed = false;
 		bool dragged = false;
+		std::bitset<256> keys = {};
 
 		static LRESULT CALLBACK Dispatch(HWND handle, UINT message, WPARAM first, LPARAM second);
 		LRESULT OnMessage(UINT message, WPARAM first, LPARAM second);
+		void ReleaseKeys();
 	};
 
 	LRESULT CALLBACK EditorWindow::State::Dispatch(HWND handle, UINT message, WPARAM first, LPARAM second) {
@@ -97,6 +100,7 @@ namespace daw {
 	EditorWindow::~EditorWindow() {
 		if (!mState->handle)
 			return;
+		mState->ReleaseKeys();
 		const HWND handle = mState->handle;
 		const bool wasActive = GetActiveWindow() == handle;
 		SetWindowLongPtrW(handle, GWLP_USERDATA, 0);
@@ -213,8 +217,20 @@ namespace daw {
 		return {(i32)rect.left, (i32)rect.top};
 	}
 
+	// a key up goes to the window with the focus
+	void EditorWindow::State::ReleaseKeys() {
+		for (u32 code = 0; code < keys.size(); ++code) {
+			if (keys.test(code) && onKey)
+				onKey({code, false});
+		}
+		keys.reset();
+	}
+
 	LRESULT EditorWindow::State::OnMessage(UINT message, WPARAM first, LPARAM second) {
 		switch (message) {
+		case WM_KILLFOCUS:
+			ReleaseKeys();
+			break;
 		case WM_CLOSE:
 			// may delete this
 			client.OnEditorClosed();
@@ -260,6 +276,7 @@ namespace daw {
 		case WM_KEYUP: {
 			const bool repeats = message == WM_KEYDOWN && (second & (1 << 30)) != 0;
 			const auto isHeld = [](int key) { return GetKeyState(key) < 0; };
+			keys.set(first & 255, message == WM_KEYDOWN);
 			if (onKey && !repeats)
 				onKey({(u32)first, message == WM_KEYDOWN, isHeld(VK_CONTROL), isHeld(VK_SHIFT), isHeld(VK_MENU)});
 			return 0;

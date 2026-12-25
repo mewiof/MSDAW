@@ -410,6 +410,29 @@ namespace daw::test {
 		});
 	}
 
+	TEST_P(HostBothTest, LostFocusReleasesKeys) {
+		RunHidden([&] {
+			void* app = OpenAppWindow();
+			HostRig rig(GetParam());
+			std::vector<EditorKey> keys;
+			EditorOptions options;
+			options.owner = app;
+			options.onKey = [&](const EditorKey& key) { keys.push_back(key); };
+			ASSERT_TRUE(rig.plugin->OpenEditor(options));
+			void* window = rig.plugin->GetWindow()->GetHandle();
+			FocusWindow(window);
+			HoldSpace(window);
+			FocusWindow(app);
+			PumpMessages();
+			EXPECT_EQ(keys, (std::vector<EditorKey>{{0x20, true}, {0x20, false}}));
+			FocusWindow(window);
+			HoldSpace(window);
+			rig.plugin->CloseEditor();
+			EXPECT_EQ(keys, (std::vector<EditorKey>{{0x20, true}, {0x20, false}, {0x20, true}, {0x20, false}}));
+			CloseAppWindow(app);
+		});
+	}
+
 	HIDDEN_TEST(CloseGuardTest, CloseRequestLeavesWindowOpen) {
 		void* window = OpenAppWindow();
 		CloseGuard guard;

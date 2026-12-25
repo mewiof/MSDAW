@@ -46,8 +46,17 @@ namespace daw::test {
 		PostMessageW((HWND)window, WM_CLOSE, 0, 0);
 	}
 
-	void PressSpace(void* window) {
+	void FocusWindow(void* window) {
+		SetActiveWindow((HWND)window);
+		SetFocus((HWND)window);
+	}
+
+	void HoldSpace(void* window) {
 		SendMessageW((HWND)window, WM_KEYDOWN, VK_SPACE, 0);
+	}
+
+	void PressSpace(void* window) {
+		HoldSpace(window);
 		SendMessageW((HWND)window, WM_KEYDOWN, VK_SPACE, 1 << 30);
 		SendMessageW((HWND)window, WM_KEYUP, VK_SPACE, 0);
 	}

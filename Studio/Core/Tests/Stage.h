@@ -38,6 +38,8 @@ namespace daw::test {
 		}
 
 		void Process(ProcessContext& context) override {
+			if (watch)
+				watch(context.play);
 			positions.push_back(context.play);
 			usize note = 0;
 			usize param = 0;
@@ -100,6 +102,7 @@ namespace daw::test {
 		std::vector<Event> events;
 		std::vector<Change> changes;
 		std::vector<PlayState> positions;
+		std::function<void(const PlayState&)> watch;
 	private:
 		std::string mKind;
 		std::array<f64, 8> mValues{1.0};

@@ -241,8 +241,9 @@ namespace daw {
 			return;
 		Hold();
 		Prepare(sampleRate, false);
+		if (mProject)
+			Compile();
 		Release();
-		mStale = true;
 	}
 
 	void AudioEngine::Render(f32* left, f32* right, u32 frames) {
@@ -303,7 +304,7 @@ namespace daw {
 			mExporter->Wait(std::chrono::milliseconds(100));
 		const Status result = mExporter->GetResult();
 		mExporter.reset();
-		mRenderer.Rest();
+		mRenderer.Clear();
 		if (!mOffline)
 			Prepare(mSampleRate, false);
 		Stop(mBeat);

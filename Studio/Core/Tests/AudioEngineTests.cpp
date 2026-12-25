@@ -584,6 +584,31 @@ namespace daw::test {
 		EXPECT_EQ(desk.plugins[synth]->GetHeldCount(), 1u);
 	}
 
+	TEST(AudioEngine, PluginsOnlySeePreparedRate) {
+		Desk desk;
+		const DeviceID gain = desk.AddPlugin(desk.AddClip("A", MakeSine(96000, 1000.0, 0.5)), "Gain");
+		desk.Run(0.1);
+		std::vector<PlayState>& positions = desk.plugins[gain]->positions;
+		const auto check = [&](f64 rate) {
+			positions.clear();
+			desk.PlayDevice(4800);
+			desk.Run(0.1);
+			EXPECT_GT(positions.size(), 10u);
+			for (const PlayState& play : positions)
+				ASSERT_TRUE(play.sampleRate == rate && !play.offline) << play.sampleRate << " instead of " << rate;
+		};
+		Exporter::Settings settings;
+		settings.path = GetExportPath();
+		settings.end = 1.0;
+		settings.sampleRate = 96000.0;
+		desk.engine.StartExport(settings);
+		ASSERT_TRUE(FinishExport(desk.engine).ok);
+		ReadExport();
+		check(48000.0);
+		desk.engine.SetSampleRate(44100.0);
+		check(44100.0);
+	}
+
 	TEST(AudioEngine, CanceledExportLeavesNoFile) {
 		std::filesystem::remove(GetExportPath());
 		Desk desk;

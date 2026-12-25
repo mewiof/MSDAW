@@ -192,6 +192,7 @@ namespace daw {
 	}
 
 	void Renderer::Rest() {
+		delete mPending.exchange(nullptr);
 		RenderCommand command;
 		while (mCommands.Pop(command)) {}
 		MIDIEvent event;
@@ -205,7 +206,6 @@ namespace daw {
 	}
 
 	void Renderer::Clear() {
-		delete mPending.exchange(nullptr);
 		Rest();
 		if (mPlan) {
 			for (TrackNode& node : mPlan->tracks)
@@ -216,7 +216,6 @@ namespace daw {
 	}
 
 	void Renderer::StartOver(std::unique_ptr<RenderPlan> plan) {
-		delete mPending.exchange(nullptr);
 		Rest();
 		Adopt(plan.release());
 		Reset();

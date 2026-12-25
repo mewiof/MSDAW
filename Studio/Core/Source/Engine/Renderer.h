@@ -53,8 +53,6 @@ namespace daw {
 		u32 GetFaults() const { return mFaults.load(std::memory_order_relaxed); }
 
 		void Render(f32* left, f32* right);
-		void Reset();
-		void Rest();
 		void Clear();
 		void StartOver(std::unique_ptr<RenderPlan> plan);
 	private:
@@ -75,6 +73,8 @@ namespace daw {
 		};
 		static constexpr u32 kTicks = kBlockFrames / kControlFrames;
 
+		void Reset();
+		void Rest();
 		void TakePlan();
 		void Adopt(RenderPlan* plan);
 		void TakeCommands();

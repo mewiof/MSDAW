@@ -489,6 +489,11 @@ namespace daw::test {
 		HostRig rig(VST2("TestVST2"));
 		rig.Do(TestPluginAct::Rename);
 		rig.plugin->Update();
+		EXPECT_EQ(rig.DescribePluginEvents(), "values, params");
+		EXPECT_EQ(rig.plugin->GetParams()[1].name, "New Tone");
+		EXPECT_EQ(rig.plugin->GetParams()[1].initial, 0.5);
+		rig.Do(TestPluginAct::LoadPreset, 0, 0.5);
+		rig.plugin->Update();
 		EXPECT_EQ(rig.DescribePluginEvents(), "values");
 	}
 

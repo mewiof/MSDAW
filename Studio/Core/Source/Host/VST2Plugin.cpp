@@ -22,6 +22,9 @@ namespace daw {
 		// protocol allows 8-64 chars, some plugins write hundreds
 		constexpr usize kTextSize = 1024;
 
+		// per update, some plugins announce new names constantly
+		constexpr usize kNames = 128;
+
 		std::string ReadText(const char* text) {
 			return CleanText(Trim(std::string_view(text, strnlen(text, kTextSize))));
 		}
@@ -62,7 +65,9 @@ namespace daw {
 			std::intptr_t Call(vst2::EffectOpcode opcode, i32 index = 0, std::intptr_t value = 0, void* ptr = nullptr, f32 opt = 0.0f) const { return mEffect->dispatcher(mEffect, opcode, index, value, ptr, opt); }
 			void Set(u32 index, f32 value) const;
 			std::string CallText(vst2::EffectOpcode opcode, i32 index = 0) const;
+			PluginParam ReadParam(u32 index) const;
 			void ReadParams();
+			void ReadNames();
 			void Suspend();
 			void Resume();
 			void SizeBuffers();
@@ -84,6 +89,8 @@ namespace daw {
 			bool mRunning = false;
 			std::atomic<bool> mWantsRestart{false};
 			std::atomic<bool> mWantsReload{false};
+			bool mRenamed = false;
+			std::vector<PluginParam> mNames;
 
 			vst2::TimeInfo mTime = {};
 			// separate in/out buffers, some plugins read back their output
@@ -214,23 +221,38 @@ namespace daw {
 		return ReadText(text);
 	}
 
+	PluginParam VST2Plugin::ReadParam(u32 index) const {
+		PluginParam param;
+		param.key = index;
+		char name[kTextSize] = {};
+		Call(vst2::EffectOpcode::GetParameterName, (i32)index, 0, name);
+		param.legacyName = name[0] != '\0' ? std::string(name) : std::format("Param {}", index);
+		param.name = ReadText(name);
+		if (param.name.empty())
+			param.name = std::format("Param {}", index);
+		param.unit = CallText(vst2::EffectOpcode::GetParameterLabel, (i32)index);
+		param.initial = index < GetParamCount() ? GetParams()[index].initial : GetValue(index);
+		return param;
+	}
+
 	void VST2Plugin::ReadParams() {
-		std::vector<PluginParam> params((usize)std::max(mEffect->numParameters, 0));
-		for (u32 i = 0; i < params.size(); ++i) {
-			PluginParam& param = params[i];
-			param.key = i;
-			char name[kTextSize] = {};
-			Call(vst2::EffectOpcode::GetParameterName, (i32)i, 0, name);
-			param.legacyName = name[0] != '\0' ? std::string(name) : std::format("Param {}", i);
-			param.name = ReadText(name);
-			if (param.name.empty())
-				param.name = std::format("Param {}", i);
-			param.unit = CallText(vst2::EffectOpcode::GetParameterLabel, (i32)i);
-			param.initial = GetValue(i);
-		}
-		for (u32 i = 0; i < params.size() && i < GetParams().size(); ++i)
-			params[i].initial = GetParams()[i].initial;
+		std::vector<PluginParam> params;
+		for (i32 i = 0; i < mEffect->numParameters; ++i)
+			params.push_back(ReadParam((u32)i));
 		SetParams(std::move(params));
+	}
+
+	void VST2Plugin::ReadNames() {
+		if (mNames.empty() && !std::exchange(mRenamed, false))
+			return;
+		const usize count = (usize)std::max(mEffect->numParameters, 0);
+		for (usize i = 0; i < kNames && mNames.size() < count; ++i)
+			mNames.push_back(ReadParam((u32)mNames.size()));
+		if (mNames.size() < count)
+			return;
+		mNames.resize(count);
+		if (SetParams(std::exchange(mNames, {})))
+			Report(PluginEvent::Kind::Params);
 	}
 
 	std::string VST2Plugin::GetText(u32 index) const {
@@ -359,8 +381,11 @@ namespace daw {
 			mLatency = latency;
 			Report(PluginEvent::Kind::Latency);
 		}
-		if (mWantsReload.exchange(false, std::memory_order_acquire))
+		if (mWantsReload.exchange(false, std::memory_order_acquire)) {
 			Report(PluginEvent::Kind::Values);
+			mRenamed = true;
+		}
+		ReadNames();
 	}
 
 	void VST2Plugin::AddEvent(const MIDIEvent& event, u32 frame) {

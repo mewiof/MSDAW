@@ -125,7 +125,6 @@ namespace daw {
 		std::shared_ptr<const ClipProgram> Make(const Clip& clip, const Sequence* sequence, const Ref<Sample>& sample, const std::shared_ptr<const TempoMap>& tempo, f64 sampleRate) {
 			auto program = std::make_shared<ClipProgram>();
 			const f64 end = clips::GetEnd(clip, *tempo);
-			program->id = clip.id;
 			program->start = tempo->GetFrame(clip.start, sampleRate);
 			program->end = tempo->GetFrame(end, sampleRate);
 			if (const MIDIClip* midi = clip.GetMIDI(); midi && sequence) {
@@ -136,7 +135,7 @@ namespace daw {
 						continue;
 					const i64 on = std::max(tempo->GetFrame(from, sampleRate), program->start);
 					const i64 off = std::max(tempo->GetFrame(std::min(origin + note.GetEnd(), end), sampleRate), on + 1);
-					program->notes.push_back({on, off, note.id, note.pitch, note.velocity});
+					program->notes.push_back({on, off, note.pitch, note.velocity});
 				}
 			}
 			if (clip.GetAudio() && sample)

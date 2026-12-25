@@ -121,8 +121,6 @@ namespace daw {
 		i32 tag = 0;
 		u8 pitch = 0;
 		bool live = false;
-		ClipID clip;
-		NoteID id;
 		i64 off = 0;
 	};
 

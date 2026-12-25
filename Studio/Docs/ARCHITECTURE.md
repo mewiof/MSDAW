@@ -95,7 +95,7 @@ Stop/seek/loop wrap release notes (tails ring out). Stop while stopped cuts all 
 
 ### 4.3 Notes
 
-Notes of a track = 1 list sorted by frame. Sounding notes are tracked by id. After an edit, a note not under the playhead anymore is released, a changed one gets the new end. Note-offs come before note-ons on the same frame. Starting inside a note plays it (setting).
+Notes of a track = 1 list sorted by frame. After an edit, a sounding note goes on if a note with its pitch is under the playhead (with that note's end), else it's released. Note-offs come before note-ons on the same frame. Starting inside a note plays it (setting).
 
 Events of a track go into 1 `NoteStream`. Devices read it with separate cursors (as far back as their audio is late), added/removed devices or a changed latency never lose the end of a note.
 

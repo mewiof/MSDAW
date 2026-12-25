@@ -174,6 +174,27 @@ namespace daw::test {
 		EXPECT_EQ(stage.GetSynth().Describe(), "60 on 0, 64 on 0, 64 off 6000, 60 off 48000");
 	}
 
+	TEST(Sequencer, SplitsKeepHeldNotes) {
+		using Edit = std::function<void(Draft&, TrackID, ClipID)>;
+		const Edit kinds[] = {
+			[](Draft& draft, TrackID, ClipID clip) { edits::SplitClips(draft, {clip}, 2.0); },
+			[](Draft& draft, TrackID, ClipID clip) { edits::MakeClipsUnique(draft, {clip}); },
+			[](Draft& draft, TrackID track, ClipID) { edits::AddMIDIClip(draft, track, 1.0, 1.0, "Dropped"); },
+		};
+		for (usize kind = 0; kind < std::size(kinds); ++kind) {
+			Lane stage;
+			const ClipID clip = stage.song.AddMIDI(stage.track, 0.0, 8.0, {MakeNote(2.5, 3.5, 60)});
+			stage.song.Apply([&](Draft& draft) { edits::DuplicateClips(draft, {clip}); });
+			stage.Update();
+			stage.Play();
+			stage.Render(3 * kBeat);
+			stage.song.Apply([&](Draft& draft) { kinds[kind](draft, stage.track, clip); });
+			stage.Update();
+			stage.Render(4 * kBeat);
+			EXPECT_EQ(stage.GetSynth().Describe(), "60 on 60000, 60 off 144000") << "kind " << kind;
+		}
+	}
+
 	TEST(Sequencer, EditsElsewhereKeepNotes) {
 		Lane stage;
 		stage.song.AddMIDI(stage.track, 0.0, 8.0, {MakeNote(0.0, 1.0, 60)});

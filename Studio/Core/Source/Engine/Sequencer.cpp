@@ -53,8 +53,6 @@ namespace daw {
 				}
 				SoundingNote sounding;
 				sounding.pitch = note->pitch;
-				sounding.clip = clip->program->id;
-				sounding.id = note->id;
 				sounding.off = std::min(note->off, clip->end);
 				Start(track, sounding, note->velocity, stretch.at + (u32)(note->on - stretch.from));
 			}
@@ -76,8 +74,6 @@ namespace daw {
 					continue;
 				SoundingNote sounding;
 				sounding.pitch = note.pitch;
-				sounding.clip = clip.program->id;
-				sounding.id = note.id;
 				sounding.off = std::min(note.off, clip.end);
 				Start(*node.runtime, sounding, note.velocity, at);
 			}
@@ -91,27 +87,23 @@ namespace daw {
 		}
 	}
 
+	// by pitch, a split or a dropped clip gives the same note a new clip and id
 	void Sequencer::Reconcile(const TrackNode& node, i64 frame) {
 		TrackRuntime& track = *node.runtime;
 		for (u32 i = track.soundingCount; i-- > 0;) {
 			SoundingNote& sounding = track.sounding[i];
 			if (sounding.live)
 				continue;
-			const ProgramNote* found = nullptr;
-			i64 end = 0;
+			sounding.off = frame;
 			for (const LaneClip& clip : node.lane) {
-				if (clip.program->id != sounding.clip || clip.start > frame || clip.end <= frame)
+				if (clip.start > frame || clip.end <= frame)
 					continue;
 				for (const ProgramNote& note : clip.program->notes) {
-					if (note.id == sounding.id && note.pitch == sounding.pitch && note.on <= frame && note.off > frame) {
-						found = &note;
-						end = std::min(note.off, clip.end);
-					}
+					if (note.pitch == sounding.pitch && note.on <= frame && note.off > frame)
+						sounding.off = std::min(note.off, clip.end);
 				}
 			}
-			if (found)
-				sounding.off = end;
-			else
+			if (sounding.off <= frame)
 				End(track, i, 0);
 		}
 	}

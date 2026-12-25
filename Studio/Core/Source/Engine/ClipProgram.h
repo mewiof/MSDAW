@@ -13,7 +13,6 @@ namespace daw {
 	struct ProgramNote {
 		i64 on = 0;
 		i64 off = 0;
-		NoteID id;
 		u8 pitch = 0;
 		u8 velocity = 0;
 	};
@@ -53,7 +52,6 @@ namespace daw {
 	};
 
 	struct ClipProgram {
-		ClipID id;
 		i64 start = 0;
 		i64 end = 0;
 		std::vector<ProgramNote> notes;

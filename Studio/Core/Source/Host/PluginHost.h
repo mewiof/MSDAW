@@ -47,6 +47,8 @@ namespace daw {
 		PluginInstance* Find(DeviceID device) const;
 		State GetState(DeviceID device) const;
 		const std::string& GetError(DeviceID device) const;
+		// file of the last load, can differ from the device's
+		const std::string& GetPath(DeviceID device) const;
 		bool TakesNotes(const std::vector<Ref<Device>>& devices) const;
 		void Retry(DeviceID device);
 		void RetryMissing();
@@ -66,6 +68,7 @@ namespace daw {
 			bool announced = false;
 			std::string error;
 			PluginRef ref;
+			std::string path;
 			std::shared_ptr<PluginStateCell> cell;
 			std::shared_ptr<PluginInstance> instance;
 			// couldn't read its state, a capture would replace it with defaults

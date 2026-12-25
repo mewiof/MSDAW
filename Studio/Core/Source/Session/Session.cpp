@@ -273,9 +273,8 @@ namespace daw {
 	}
 
 	void Session::RetryPlugin(DeviceID device) {
-		const DevicePlace place = find::DeviceByID(mDocument.Get(), device);
-		if (mGuard && place && place.device->GetPlugin())
-			mGuard->Trust(place.device->GetPlugin()->ref.path);
+		if (mGuard)
+			mGuard->Trust(mPlugins.GetPath(device));
 		mPlugins.Retry(device);
 	}
 

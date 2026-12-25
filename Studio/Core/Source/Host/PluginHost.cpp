@@ -187,6 +187,7 @@ namespace daw {
 			}
 			ref = *found;
 		}
+		slot.path = ref.path;
 		slot.state = State::Failed;
 		if (const Status allowed = mHooks.before ? mHooks.before(ref) : Status(); !allowed) {
 			slot.error = allowed.message;
@@ -263,6 +264,12 @@ namespace daw {
 		static const std::string kNone;
 		const Slot* slot = FindSlot(device);
 		return slot ? slot->error : kNone;
+	}
+
+	const std::string& PluginHost::GetPath(DeviceID device) const {
+		static const std::string kNone;
+		const Slot* slot = FindSlot(device);
+		return slot ? slot->path : kNone;
 	}
 
 	bool PluginHost::TakesNotes(const std::vector<Ref<Device>>& devices) const {

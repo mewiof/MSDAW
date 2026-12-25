@@ -1,6 +1,8 @@
+#include "Base/File.h"
 #include "Edit/History.h"
 #include "Host/PluginHost.h"
 #include "HostRig.h"
+#include "SessionRig.h"
 #include "Stage.h"
 
 #include <cstring>
@@ -148,12 +150,36 @@ namespace daw::test {
 		stage.Settle();
 		EXPECT_EQ(stage.host.GetState(device), PluginHost::State::Missing);
 		EXPECT_TRUE(order.empty());
+		EXPECT_EQ(stage.host.GetPath(device), "");
 		known = true;
 		stage.host.RetryMissing();
 		stage.Settle();
 		EXPECT_EQ(stage.host.GetState(device), PluginHost::State::Running);
+		EXPECT_EQ(TextPath(stage.host.GetPath(device)).filename(), VST2("TestVST2"));
 		EXPECT_EQ(order, (std::vector<std::string>{VST2("TestVST2"), "done"}));
 		EXPECT_EQ(TextPath(stage.host.Find(device)->GetRef().path).filename(), VST2("TestVST2"));
+	}
+
+	TEST(PluginHostTest, TryAgainTrustsFoundPlugin) {
+		const PluginRef installed = MakeRef(VST2("TestVST2"));
+		SessionRig rig({}, [&](const std::filesystem::path& folder) {
+			ScannedFile file;
+			file.path = installed.path;
+			file.plugins.push_back({installed, {}, {}, {}});
+			PluginCatalog catalog;
+			catalog.Merge({file});
+			ASSERT_TRUE(catalog.Save(folder / "Plugins.json"));
+			ASSERT_TRUE(WriteFileAtomic(folder / "Suspects.txt", installed.path + "\n"));
+		});
+		PluginRef moved = installed;
+		moved.path = "D:/Other/" + VST2("TestVST2");
+		const DeviceID device = rig.Add(rig.AddTrack(), MakePluginDevice(moved));
+		rig.Settle();
+		EXPECT_EQ(rig.session.GetPlugins().GetState(device), PluginHost::State::Failed);
+		EXPECT_EQ(rig.session.GetPlugins().GetPath(device), installed.path);
+		rig.session.RetryPlugin(device);
+		rig.Settle();
+		EXPECT_EQ(rig.session.GetPlugins().GetState(device), PluginHost::State::Running);
 	}
 
 	TEST(PluginHostTest, UndoReusesRunningPlugin) {

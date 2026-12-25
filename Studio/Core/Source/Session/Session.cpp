@@ -86,7 +86,7 @@ namespace daw {
 		const ProjectView& view = mDocument.view;
 		mEngine.SetLoop(view.loopEnabled && view.loopEnd > view.loopStart, view.loopStart, view.loopEnd);
 		mEngine.Update(mDocument.GetRef(), seconds);
-		mRecorder.Update();
+		mRecorder.Update(seconds);
 		mPreview.Update();
 		mReadouts.Update();
 		ShowValues();

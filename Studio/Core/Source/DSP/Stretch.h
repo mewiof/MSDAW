@@ -6,6 +6,7 @@
 
 #include <memory>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace daw::dsp {
@@ -66,6 +67,9 @@ namespace daw::dsp {
 
 		void Start(const StretchSource& source, const StretchSettings& settings, const SourceMap& map, i64 at);
 		void EnterSlice(const StretchSource& source, const SourceMap& map, usize next);
+		f64 GetHead() const { return mSlice.sourceStart + (mCenter - mSlice.start) * mSettings.readStep; }
+		f64 GetTail() const { return mSlice.sourceEnd - (mSlice.end - mCenter) * mSettings.readStep; }
+		std::pair<f64, f64> GetRoom(f64 half) const;
 		f64 Place(const StretchSource& source, const SourceMap& map);
 		f64 Align(const StretchSource& source, f64 wanted, f64 natural);
 		void ReadAround(const StretchSource& source, f64 position, f64 lead, f32* left, f32* right, u32 frames);

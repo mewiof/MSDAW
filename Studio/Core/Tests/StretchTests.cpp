@@ -142,6 +142,26 @@ namespace daw::test {
 		EXPECT_GT(GetLevel(RunStretch(in, settings, map, 96000).left, 24000), 0.2);
 	}
 
+	TEST(Stretch, ShortSlicesHaveNoGaps) {
+		const Stereo in = MakeSine(48000 * 4, 440.0, 0.5);
+		std::vector<u32> onsets;
+		for (u32 at = 100; at < 48000 * 4; at += 5000)
+			onsets.push_back(at);
+		for (const auto method : kMethods) {
+			for (const f64 pitch : {1.0, 2.0}) {
+				StretchSettings settings = MakeSettings(method, pitch);
+				settings.grainFrames = 8000.0;
+				Line map;
+				map.speed = 0.7;
+				const Stereo out = RunStretch(in, settings, map, 48000 * 3, onsets);
+				f64 lowest = 1.0;
+				for (usize at = 24000; at + 240 < out.GetFrames(); at += 240)
+					lowest = std::min(lowest, GetPeak({out.left.begin() + at, out.left.begin() + at + 240}));
+				EXPECT_GT(lowest, 0.05) << (int)method << " " << pitch;
+			}
+		}
+	}
+
 	TEST(Stretch, KeepsStereoImage) {
 		for (const f64 angle : {0.25, 0.5}) {
 			Stereo in = MakeSine(48000 * 4, 300.0, 0.5);

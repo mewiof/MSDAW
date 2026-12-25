@@ -176,6 +176,18 @@ namespace daw::dsp {
 		}
 	}
 
+	std::pair<f64, f64> Stretcher::GetRoom(f64 half) const {
+		const f64 reach = half * mSettings.readStep;
+		const f64 lowest = mSlice.hasStart ? std::min(GetHead(), mSlice.sourceStart + reach) : -1e30;
+		const f64 highest = mSlice.hasEnd ? std::max(GetTail(), mSlice.sourceEnd - reach) : 1e30;
+		if (lowest <= highest)
+			return {lowest, highest};
+		// the slice is shorter than a grain: its middle repeats until the last one, past its end there's only silence
+		const bool isLast = mCenter > mSlice.start && mCenter + mHop >= mSlice.end;
+		const f64 place = isLast ? GetTail() : std::clamp((mSlice.sourceStart + mSlice.sourceEnd) * 0.5, GetTail(), GetHead());
+		return {place, place};
+	}
+
 	f64 Stretcher::Place(const StretchSource& source, const SourceMap& map) {
 		const bool spectral = mSettings.method == StretchSettings::Method::Spectral;
 		const f64 step = mSettings.readStep;
@@ -183,14 +195,11 @@ namespace daw::dsp {
 		const f64 wanted = map.GetPosition(mCenter);
 		const f64 natural = mFirst ? wanted : mLastPosition + mHop * step;
 
-		const f64 head = mSlice.sourceStart + (mCenter - mSlice.start) * step;
-		const f64 tail = mSlice.sourceEnd - (mSlice.end - mCenter) * step;
-		if (mSlice.hasStart && mCenter - mSlice.start <= half)
-			return head;
-		const f64 lowest = mSlice.hasStart ? mSlice.sourceStart + half * step : -1e30;
-		const f64 highest = mSlice.hasEnd ? mSlice.sourceEnd - std::min(half, mSlice.end - mCenter) * step : 1e30;
-		if (highest < lowest)
-			return head;
+		const f64 head = GetHead();
+		const f64 tail = GetTail();
+		const auto [lowest, highest] = GetRoom(half);
+		if (lowest == highest || (mSlice.hasStart && mCenter - mSlice.start <= half))
+			return lowest;
 		if (spectral)
 			return std::clamp(wanted, lowest, highest);
 
@@ -256,10 +265,13 @@ namespace daw::dsp {
 	void Stretcher::AddGrain(const StretchSource& source, const SourceMap& map) {
 		constexpr usize kMask = kRing - 1;
 		f64 position = 0.0;
-		if (mSettings.method == StretchSettings::Method::Scattered)
+		if (mSettings.method == StretchSettings::Method::Scattered) {
+			const auto [lowest, highest] = GetRoom(mHalf);
 			position = map.GetPosition(mCenter) + GetScatter((i64)std::llround(mCenter / mHop)) * mSettings.reach * mSettings.readStep;
-		else
+			position = std::clamp(position, lowest, highest);
+		} else {
 			position = Place(source, map);
+		}
 		mLastPosition = position;
 
 		const i64 first = (i64)std::ceil(mCenter - mHalf);

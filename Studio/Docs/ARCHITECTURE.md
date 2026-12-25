@@ -124,7 +124,7 @@ Track = task with a dependency counter (children before groups, sidechain source
 Files decode once in the background, shared by clips. Each has a min/max pyramid for drawing.
 
 - **Unwarped clips:** windowed sinc, pure function of position
-- **Warped clips:** state per track. Grains for Beats/Tones/Texture, phase vocoder for Complex/Complex Pro
+- **Warped clips:** state per track. Grains for Beats/Tones/Texture, phase vocoder for Complex/Complex Pro. Slices shorter than a grain repeat their middle
 - Short fades at clip edges (16 frames in, 2 ms out) remove clicks (none between clips continuing each other)
 
 ### 4.8 Export

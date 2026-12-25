@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <filesystem>
+#include <limits>
 
 namespace daw::test {
 	class Media : public testing::Test {
@@ -97,6 +98,20 @@ namespace daw::test {
 		ASSERT_TRUE(LoadSample(mFolder / "loud.wav", sample));
 		EXPECT_NEAR(sample.left[0], 1.0f, 1e-4f);
 		EXPECT_EQ(sample.left[1], -1.0f);
+	}
+
+	TEST_F(Media, BrokenSamplesBecomeSilent) {
+		constexpr f32 kInfinity = std::numeric_limits<f32>::infinity();
+		const f32 left[] = {0.5f, std::numeric_limits<f32>::quiet_NaN(), 0.25f};
+		const f32 right[] = {kInfinity, -kInfinity, -0.25f};
+		WaveWriter writer;
+		ASSERT_TRUE(writer.Open(mFolder / "broken.wav", 48000, WaveFormat::Float32, false));
+		ASSERT_TRUE(writer.Write(left, right, 3));
+		ASSERT_TRUE(writer.Close());
+		Sample sample;
+		ASSERT_TRUE(LoadSample(mFolder / "broken.wav", sample));
+		EXPECT_EQ(sample.left, (std::vector<f32>{0.5f, 0.0f, 0.25f}));
+		EXPECT_EQ(sample.right, (std::vector<f32>{0.0f, 0.0f, -0.25f}));
 	}
 
 	TEST_F(Media, UnfinishedFileIsDeleted) {

@@ -6,6 +6,7 @@
 #include "Media/VorbisDecoder.h"
 
 #include <algorithm>
+#include <cmath>
 
 // static, the engine links dr_libs too
 #define DRWAV_API static
@@ -76,6 +77,9 @@ namespace daw {
 		const bool decoded = data.starts_with("OggS") ? DecodeVorbis(data, out) : DecodeWave(data, out) || DecodeFLAC(data, out) || DecodeMP3(data, out);
 		if (!decoded || out.left.empty() || out.rate == 0)
 			return Status::Error("unsupported sound file");
+		// 1 broken sample would silence a filter for good
+		for (std::vector<f32>* channel : {&out.left, &out.right})
+			std::replace_if(channel->begin(), channel->end(), [](f32 sample) { return !std::isfinite(sample); }, 0.0f);
 		out.peaks.Build(out.left.data(), out.right.empty() ? nullptr : out.right.data(), out.left.size());
 		out.onsets = FindOnsets(out.GetLeft(), out.GetRight(), out.left.size(), out.rate);
 		return {};

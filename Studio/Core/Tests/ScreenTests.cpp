@@ -187,6 +187,28 @@ namespace daw::test {
 		EXPECT_FALSE(screen::FindHandle(points, view, 3, x, y));
 	}
 
+	TEST(CurveViewTest, NearestIsHit) {
+		CurveView view;
+		view.pixelsPerBeat = 16.0;
+		view.height = 100.0;
+		const std::vector<CurvePoint> points = {{{}, 1.0, 0.5}, {{}, 2.0, 0.4}, {{}, 3.0, 0.5}};
+		f64 x = 0.0, y = 0.0;
+		ASSERT_TRUE(screen::FindHandle(points, view, 0, x, y));
+		EXPECT_EQ(screen::HitCurve(points, 0.0, view, x, y).kind, CurveHit::Kind::Tension);
+		for (f64 way = -3.0; way <= 3.0; way += 0.5)
+			EXPECT_EQ(screen::HitCurve(points, 0.0, view, view.ToX(2.0) + way, view.ToY(0.4)).index, 1u) << way;
+	}
+
+	TEST(CurveViewTest, SteppedLineIsHitWhereDrawn) {
+		CurveView view;
+		view.spec.unit = ParamUnit::Switch;
+		view.height = 100.0;
+		const std::vector<CurvePoint> points = {{{}, 0.0, 0.0}, {{}, 4.0, 1.0}};
+		EXPECT_EQ(screen::HitCurve(points, 0.0, view, view.ToX(1.6), 98.0).kind, CurveHit::Kind::Line);
+		EXPECT_EQ(screen::HitCurve(points, 0.0, view, view.ToX(1.6), 60.0).kind, CurveHit::Kind::None);
+		EXPECT_EQ(screen::HitCurve(points, 0.0, view, view.ToX(2.4), 2.0).kind, CurveHit::Kind::Line);
+	}
+
 	TEST(LiveKeysTest, KeyEndsStartedNote) {
 		LiveKeys keys;
 		EXPECT_EQ(keys.Press('A'), 48);

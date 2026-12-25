@@ -55,9 +55,9 @@ namespace daw {
 		struct Known {
 			ParamRef param;
 			std::optional<ParamSpec> spec;
-			u32 age = 0;
 		};
 		std::vector<Known> mKnown;
+		f64 mKnownAt = 0.0;
 
 		Hand mHand = Hand::None;
 		Strip mStrip;

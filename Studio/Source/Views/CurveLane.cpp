@@ -11,17 +11,19 @@ namespace daw {
 		constexpr f32 kThreshold = 3.0f;
 		constexpr f32 kBendTravel = 100.0f;
 		constexpr f64 kDoubleClick = 0.6;
+		constexpr f64 kKnownSeconds = 0.25;
 	}
 
 	bool CurveLane::Describe(const ParamRef& param, const ui::Rect& area, const TimeView& time, f64 step, Strip& out) {
-		std::erase_if(mKnown, [](const Known& known) { return known.age > 200; });
+		// plugins can change their parameters
+		if (mStudio.GetSeconds() - mKnownAt > kKnownSeconds) {
+			mKnownAt = mStudio.GetSeconds();
+			mKnown.clear();
+		}
 		auto known = std::ranges::find(mKnown, param, &Known::param);
 		if (known == mKnown.end()) {
 			mKnown.push_back({param, mSession.GetControls().GetSpec(param)});
 			known = mKnown.end() - 1;
-		} else if (++known->age % 32 == 0) {
-			known->spec = mSession.GetControls().GetSpec(param);
-			known->age = 0;
 		}
 		if (!known->spec)
 			return false;
@@ -77,7 +79,7 @@ namespace daw {
 				line.push_back(Vec2((f32)x, (f32)view.ToY(params::Clamp(view.spec, from.value + (to.value - from.value) * curves::Shape(at, from.tension)))));
 			}
 			const f64 at = x1 > x0 ? (end - x0) / (x1 - x0) : 1.0;
-			line.push_back(Vec2((f32)end, (f32)view.ToY(from.value + (to.value - from.value) * curves::Shape(at, from.tension))));
+			line.push_back(Vec2((f32)end, (f32)view.ToY(params::Clamp(view.spec, from.value + (to.value - from.value) * curves::Shape(at, from.tension)))));
 			if (line.size() == 1)
 				line.insert(line.begin(), Vec2((f32)end, (f32)view.ToY(from.value)));
 			painter.Lines(line, kWidth, theme::kCurveLine);
@@ -122,7 +124,7 @@ namespace daw {
 		}
 		if (hit.kind == CurveHit::Kind::Line) {
 			const f64 beat = HasFlag(GetContext().GetPointerMods(), KeyMod::Shift) ? view.ToBeat(mouse->x) : grid::Snap(view.ToBeat(mouse->x), strip.step);
-			const f64 value = points.empty() ? rest : curves::Evaluate(points, beat);
+			const f64 value = params::Clamp(view.spec, points.empty() ? rest : curves::Evaluate(points, beat));
 			painter.Disc((f32)view.ToX(beat), (f32)view.ToY(value), kPoint, WithAlpha(theme::kCurvePoint, 0.5f));
 		}
 	}
@@ -181,7 +183,7 @@ namespace daw {
 			break;
 		case CurveHit::Kind::Line: {
 			const f64 beat = strip.view.ToBeat(at.x);
-			const f64 value = points.empty() ? mSession.GetControls().GetValue(strip.param) : curves::Evaluate(points, beat);
+			const f64 value = params::Clamp(strip.view.spec, points.empty() ? mSession.GetControls().GetValue(strip.param) : curves::Evaluate(points, beat));
 			mOffset = Vec2(0.0f, (f32)strip.view.ToY(value) - at.y);
 			mHand = Hand::New;
 			mMadeAt = mStudio.GetSeconds();

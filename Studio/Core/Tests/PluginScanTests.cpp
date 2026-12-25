@@ -117,6 +117,35 @@ namespace daw::test {
 		EXPECT_EQ(desk.Scan(PluginScanner::Depth::Everything), 1u);
 	}
 
+	TEST(PluginScan, FollowsLinks) {
+		ScanDesk desk;
+		ScanDesk other;
+		desk.Add(VST2("TestVST2"));
+		other.Add(VST2("Synth"));
+		LinkFolder(desk.folder / "Link", other.folder);
+		LinkFolder(other.folder / "Back", desk.folder);
+		EXPECT_EQ(desk.Scan(), 2u);
+		EXPECT_EQ(desk.Describe(), "Test Effect, Test Synth!");
+		EXPECT_EQ(desk.GetError("Link/" + VST2("Synth")), "");
+		EXPECT_EQ(desk.Scan(), 0u);
+		std::filesystem::remove(other.folder / "Back");
+		std::filesystem::remove(desk.folder / "Link");
+	}
+
+	TEST(PluginScan, UnreadableFoldersArentGone) {
+		ScanDesk desk;
+		desk.Add(VST2("TestVST2"));
+		desk.Add(VST2("Synth"), "More/" + VST2("Synth"));
+		EXPECT_EQ(desk.Scan(), 2u);
+		SetReadable(desk.folder / "More", false);
+		EXPECT_EQ(desk.Scan(), 0u);
+		EXPECT_EQ(desk.Describe(), "Test Effect, Test Synth!");
+		SetReadable(desk.folder / "More", true);
+		std::filesystem::remove(desk.folder / "More" / VST2("Synth"));
+		desk.Scan();
+		EXPECT_EQ(desk.Describe(), "Test Effect");
+	}
+
 	TEST(PluginScan, StopsAndRestarts) {
 		ScanDesk desk;
 		desk.Add(VST2("Hang"));

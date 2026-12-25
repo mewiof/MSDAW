@@ -32,6 +32,10 @@ namespace daw {
 			std::filesystem::remove(worker.result, error);
 			return text;
 		}
+
+		bool IsInside(const std::string& file, const std::filesystem::path& folder) {
+			return MakePathKey(file).starts_with(MakePathKey(PathText(folder / "")));
+		}
 	}
 
 	Status RunScanWorker(const std::filesystem::path& plugin, const std::filesystem::path& result) {
@@ -82,26 +86,33 @@ namespace daw {
 		return catalog.GetRevision() != before;
 	}
 
-	std::vector<std::filesystem::path> PluginScanner::Search(const Settings& settings) const {
-		std::vector<std::filesystem::path> files;
+	PluginScanner::Found PluginScanner::Search(const Settings& settings) const {
+		Found found;
 		std::set<std::string> seen;
-		for (const std::filesystem::path& folder : settings.folders) {
+		std::vector<std::filesystem::path> folders = settings.folders;
+		for (usize i = 0; i < folders.size() && !mCancel; ++i) {
+			const std::filesystem::path folder = folders[i];
 			std::error_code error;
-			std::filesystem::recursive_directory_iterator at(folder, std::filesystem::directory_options::skip_permission_denied, error);
-			for (; !error && at != std::filesystem::recursive_directory_iterator() && !mCancel; at.increment(error)) {
+			std::error_code ignored;
+			// links can lead back to a parent
+			const std::filesystem::path real = std::filesystem::canonical(folder, error);
+			if (!seen.insert(MakePathKey(PathText(error ? folder : real))).second)
+				continue;
+			std::filesystem::directory_iterator at(folder, error);
+			for (; !error && at != std::filesystem::directory_iterator() && !mCancel; at.increment(error)) {
 				const std::string extension = Lower(PathText(at->path().extension()));
-				std::error_code ignored;
-				const bool isFolder = at->is_directory(ignored);
-				if (extension == ".vst3" && isFolder)
-					at.disable_recursion_pending();
-				else if (isFolder || (extension != ".vst3" && extension != GetPluginExtension()))
-					continue;
-				const std::filesystem::path file = ResolvePluginPath(at->path());
-				if (std::filesystem::is_regular_file(file, ignored) && seen.insert(MakePathKey(PathText(file))).second)
-					files.push_back(file);
+				if (extension != ".vst3" && at->is_directory(ignored)) {
+					folders.push_back(at->path());
+				} else if (extension == ".vst3" || extension == GetPluginExtension()) {
+					const std::filesystem::path file = ResolvePluginPath(at->path());
+					if (std::filesystem::is_regular_file(file, ignored) && seen.insert(MakePathKey(PathText(file))).second)
+						found.files.push_back(file);
+				}
 			}
+			if (error && std::filesystem::exists(folder, ignored))
+				found.unreadable.push_back(folder);
 		}
-		return files;
+		return found;
 	}
 
 	void PluginScanner::Run(const Settings& settings, const std::vector<ScannedFile>& known) {
@@ -109,7 +120,12 @@ namespace daw {
 		PluginCatalog before;
 		before.Merge(known);
 		std::vector<ScannedFile> queue;
-		for (const std::filesystem::path& path : Search(settings)) {
+		const Found found = Search(settings);
+		for (const ScannedFile& file : known) {
+			if (std::ranges::any_of(found.unreadable, [&](const std::filesystem::path& folder) { return IsInside(file.path, folder); }))
+				mSeen.push_back(file.path);
+		}
+		for (const std::filesystem::path& path : found.files) {
 			if (mCancel)
 				return;
 			ScannedFile file;
@@ -177,12 +193,12 @@ namespace daw {
 				if (!code)
 					processes.End(worker.process);
 				const std::string text = TakeResult(worker);
-				ScannedFile found;
+				ScannedFile result;
 				if (!code) {
 					worker.file.error = std::format("didn't load within {:.0f} s", settings.timeoutSeconds);
-				} else if (*code == 0 && ReadScannedFile(text, found)) {
-					worker.file.plugins = std::move(found.plugins);
-					worker.file.error = std::move(found.error);
+				} else if (*code == 0 && ReadScannedFile(text, result)) {
+					worker.file.plugins = std::move(result.plugins);
+					worker.file.error = std::move(result.error);
 				} else {
 					worker.file.error = std::format("crashed on load ({})", ScanProcesses::DescribeCrash(*code));
 				}

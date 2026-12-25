@@ -121,6 +121,15 @@ namespace daw::test {
 		return output;
 	}
 
+	void LinkFolder(const std::filesystem::path& link, const std::filesystem::path& target) {
+		// symbolic links need extra rights
+		EXPECT_EQ(_wsystem(std::format(L"mklink /J \"{}\" \"{}\" > NUL", link.wstring(), target.wstring()).c_str()), 0);
+	}
+
+	void SetReadable(const std::filesystem::path& folder, bool readable) {
+		EXPECT_EQ(_wsystem(std::format(L"icacls \"{}\" {} > NUL", folder.wstring(), readable ? L"/remove:d *S-1-1-0" : L"/deny *S-1-1-0:(RD)").c_str()), 0);
+	}
+
 	std::filesystem::path GetSystemLibrary() {
 		wchar_t system[MAX_PATH] = {};
 		GetSystemDirectoryW(system, MAX_PATH);

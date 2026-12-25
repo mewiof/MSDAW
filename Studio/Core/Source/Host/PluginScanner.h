@@ -43,7 +43,11 @@ namespace daw {
 		bool Update(PluginCatalog& catalog);
 	private:
 		void Run(const Settings& settings, const std::vector<ScannedFile>& known);
-		std::vector<std::filesystem::path> Search(const Settings& settings) const;
+		struct Found {
+			std::vector<std::filesystem::path> files;
+			std::vector<std::filesystem::path> unreadable;
+		};
+		Found Search(const Settings& settings) const;
 
 		std::thread mThread;
 		std::atomic<bool> mCancel{false};

@@ -151,7 +151,7 @@ VST2 (separate ABI declaration) + VST3 behind `PluginInstance` (parameters, stat
 - Real sample rate + block size. VST3 gets sample offset queues, note ids, the full process context, `setProcessing`, `restartComponent`, MIDI mapping. VST2 blocks are split into 64 frames while a parameter is automated
 - Plugins load 1 per frame after the project is open. A missing one is saved with the same state + automation
 - Plugins can output notes for the next devices (`makesNotes`) + listen to another track. Mono plugins get both channels mixed. The VST3 sidechain bus is only active with a source (plugins listen to it as soon as it's active)
-- **Scan:** 1 `MSDAWConsole` process per file (a crash only marks that file). Results cached by path/size/time
+- **Scan:** 1 `MSDAWConsole` process per file (a crash only marks that file). Results cached by path/size/time. Follows links. Plugins in a folder it can't read stay in the list
 - **Edits in a plugin's window:** 1 undo step per gesture. Changes without an open window (or > 1 s after closing it) aren't edits of the user. Not undoable: hidden/not automatable parameters + preset selectors
 - **Locking out audio:** the main thread claims a plugin to restart it/load a state/flush values/replace its parameter list. A live block is silent meanwhile, an export waits. New names don't need it
 - **Deleted plugins** run for up to 2 min (undo finds them). Libs are never unloaded (some crash on unload)

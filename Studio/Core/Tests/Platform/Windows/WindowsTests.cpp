@@ -3,8 +3,11 @@
 
 #include "Base/File.h"
 #include "Base/Process.h"
+#include "Host/PluginCatalog.h"
+#include "Host/PluginScanner.h"
 
 #include <algorithm>
+#include <chrono>
 #include <format>
 #include <map>
 #include <string>
@@ -53,6 +56,31 @@ namespace daw::test {
 		ShowWindow(window, SW_RESTORE);
 		PumpMessages();
 		EXPECT_EQ(rig.plugin->GetWindow()->GetSize(), (std::array<i32, 2>{1500, 3000}));
+	}
+
+	TEST(WindowsScan, LongPathsDontStopIt) {
+		const std::filesystem::path root = std::filesystem::temp_directory_path() / std::format("MSDAWLong{}", GetCurrentProcessId());
+		std::vector<std::wstring> folders = {L"\\\\?\\" + root.wstring()};
+		for (u32 i = 0; i < 6; ++i)
+			folders.push_back(folders.back() + L"\\" + std::wstring(60, L'x'));
+		for (const std::wstring& folder : folders)
+			ASSERT_TRUE(CreateDirectoryW(folder.c_str(), nullptr));
+		std::filesystem::copy_file(kPlugins / VST2("TestVST2"), root / VST2("a"));
+		std::filesystem::copy_file(kPlugins / VST2("Synth"), root / VST2("z"));
+		PluginScanner::Settings settings;
+		settings.folders = {root};
+		settings.worker = TextPath(MSDAW_TEST_CONSOLE);
+		PluginCatalog catalog;
+		PluginScanner scanner;
+		scanner.Start(catalog, std::move(settings));
+		while (scanner.IsRunning()) {
+			scanner.Update(catalog);
+			std::this_thread::sleep_for(std::chrono::milliseconds(2));
+		}
+		EXPECT_EQ(catalog.GetPlugins().size(), 2u);
+		for (usize i = folders.size(); i-- > 1;)
+			RemoveDirectoryW(folders[i].c_str());
+		std::filesystem::remove_all(root);
 	}
 
 	TEST(WindowsFile, WaitsForOtherApps) {

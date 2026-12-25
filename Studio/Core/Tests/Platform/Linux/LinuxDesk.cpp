@@ -198,6 +198,14 @@ namespace daw::test {
 		return output;
 	}
 
+	void LinkFolder(const std::filesystem::path& link, const std::filesystem::path& target) {
+		std::filesystem::create_directory_symlink(target, link);
+	}
+
+	void SetReadable(const std::filesystem::path& folder, bool readable) {
+		std::filesystem::permissions(folder, readable ? std::filesystem::perms::owner_all : std::filesystem::perms::none);
+	}
+
 	std::filesystem::path GetSystemLibrary() {
 		Dl_info info = {};
 		dladdr((void*)&std::malloc, &info);

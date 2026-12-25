@@ -31,6 +31,9 @@ namespace daw::test {
 
 	std::string RunProgram(const std::string& program, const std::vector<std::string>& arguments, const std::string& input, u32& code);
 
+	void LinkFolder(const std::filesystem::path& link, const std::filesystem::path& target);
+	void SetReadable(const std::filesystem::path& folder, bool readable);
+
 	std::filesystem::path GetSystemLibrary();
 	bool IsLibraryLoaded(const std::filesystem::path& path);
 	usize MakeForeign(std::string& library);

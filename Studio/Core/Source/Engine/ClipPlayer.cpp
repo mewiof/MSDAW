@@ -7,6 +7,7 @@ namespace daw::clip_player {
 		constexpr u32 kEditFrames = 64;
 		constexpr u32 kJumpRise = 16;
 		constexpr u32 kRampFrames = 32;
+		constexpr f32 kSameLevel = 0.001f;
 	}
 
 	struct Rise {
@@ -47,6 +48,20 @@ namespace daw::clip_player {
 		}
 	}
 
+	static f32 GetFade(i64 at, i64 length) {
+		return length > 0 ? std::clamp((f32)at / (f32)length, 0.0f, 1.0f) : 1.0f;
+	}
+
+	static f32 GetLevel(const LaneClip& clip, i64 at) {
+		const ClipProgram& program = *clip.program;
+		f32 level = program.audio->gain;
+		level *= GetFade(at - program.start, program.audio->fadeIn);
+		level *= GetFade(program.end - at, program.audio->fadeOut);
+		level *= GetFade(at - clip.start + 1, clip.edgeIn);
+		level *= GetFade(clip.end - at, clip.edgeOut);
+		return level;
+	}
+
 	static void PlayClip(const TrackNode& node, const LaneClip& clip, i64 from, u32 frames, const Rise& rise, f32* left, f32* right) {
 		f32 audio[2][kBlockFrames];
 		Read(node, clip, from, frames, audio[0], audio[1]);
@@ -60,16 +75,10 @@ namespace daw::clip_player {
 			}
 			return;
 		}
-		const auto fade = [](i64 at, i64 length) { return length > 0 ? std::clamp((f32)at / (f32)length, 0.0f, 1.0f) : 1.0f; };
 		for (u32 i = 0; i < frames; ++i) {
-			const i64 at = from + i;
-			f32 level = program.gain;
-			level *= fade(at - clip.program->start, program.fadeIn);
-			level *= fade(clip.program->end - at, program.fadeOut);
-			level *= fade(at - clip.start + 1, clip.edgeIn);
-			level *= fade(clip.end - at, clip.edgeOut);
+			f32 level = GetLevel(clip, from + i);
 			if (clip.start < rise.from)
-				level *= fade(at - rise.from + 1, rise.frames);
+				level *= GetFade(from + i - rise.from + 1, rise.frames);
 			left[i] += audio[0][i] * level;
 			right[i] += audio[1][i] * level;
 		}
@@ -84,28 +93,38 @@ namespace daw::clip_player {
 		}
 	}
 
-	const LaneClip* FindAudio(const std::vector<LaneClip>& lane, i64 frame) {
+	static const LaneClip* FindAudio(const std::vector<LaneClip>& lane, i64 frame) {
 		const LaneClip* found = nullptr;
 		ForEachAudio(lane, frame, frame + 1, [&](const LaneClip& clip, i64, i64) { found = &clip; });
 		return found;
 	}
 
+	static Rise GetRise(const TrackRuntime& runtime, i64 at) {
+		return {at - runtime.riseAt, runtime.riseAt < runtime.riseFrames ? runtime.riseFrames : 0};
+	}
+
+	static void StartRise(TrackRuntime& runtime, u32 frames) {
+		runtime.riseFrames = frames;
+		runtime.riseAt = 0;
+	}
+
 	void Play(const TrackNode& node, i64 from, u32 frames, f32* left, f32* right) {
 		TrackRuntime& runtime = *node.runtime;
-		const Rise rise = {runtime.riseFrom, from < runtime.riseFrom + runtime.riseFrames ? runtime.riseFrames : 0};
+		const Rise rise = GetRise(runtime, from);
 		ForEachAudio(node.lane, from, from + frames, [&](const LaneClip& clip, i64 begin, i64 end) {
 			if (end > begin)
 				PlayClip(node, clip, begin, (u32)(end - begin), rise, left + (begin - from), right + (begin - from));
 		});
+		runtime.riseAt = std::min(runtime.riseAt + frames, runtime.riseFrames);
 	}
 
-	void KeepTail(const TrackNode& node, i64 at, Cut cut) {
+	static void KeepTail(const TrackNode& node, i64 at, u32 frames) {
 		TrackRuntime& runtime = *node.runtime;
-		const u32 frames = cut == Cut::Jump ? TrackRuntime::kTailFrames : kEditFrames;
+		const Rise rise = GetRise(runtime, at);
 		f32 audio[2][TrackRuntime::kTailFrames] = {};
 		ForEachAudio(node.lane, at, at + frames, [&](const LaneClip& clip, i64 begin, i64 end) {
 			if (clip.start < at && end > begin)
-				PlayClip(node, clip, begin, (u32)(end - begin), {}, audio[0], audio[1]);
+				PlayClip(node, clip, begin, (u32)(end - begin), rise, audio[0], audio[1]);
 		});
 		PlayTail(runtime, TrackRuntime::kTailFrames, audio[0], audio[1]);
 		for (u32 channel = 0; channel < 2; ++channel) {
@@ -113,7 +132,29 @@ namespace daw::clip_player {
 				runtime.tail[channel][i] = audio[channel][i] * std::max(1.0f - (f32)(i + 1) / (f32)frames, 0.0f);
 		}
 		runtime.tailAt = 0;
-		runtime.riseFrames = cut == Cut::Jump ? kJumpRise : kEditFrames;
+	}
+
+	void Start(TrackRuntime& runtime) {
+		StartRise(runtime, kJumpRise);
+	}
+
+	void Jump(const TrackNode& node, i64 from) {
+		KeepTail(node, from, TrackRuntime::kTailFrames);
+		Start(*node.runtime);
+	}
+
+	void TakeOver(const TrackNode& before, i64 from, const TrackNode& node, i64 to) {
+		const LaneClip* old = FindAudio(before.lane, from);
+		const LaneClip* now = FindAudio(node.lane, to);
+		if (!old && !now)
+			return;
+		if (old && now && from == to && std::abs(GetLevel(*old, to) - GetLevel(*now, to)) < kSameLevel && old->program->audio->ContinuesInto(*now->program->audio, to)) {
+			if (node.stretch)
+				node.stretch->Rename(old->run, now->run);
+			return;
+		}
+		KeepTail(before, from, kEditFrames);
+		StartRise(*node.runtime, kEditFrames);
 	}
 
 	void PlayTail(TrackRuntime& runtime, u32 frames, f32* left, f32* right) {

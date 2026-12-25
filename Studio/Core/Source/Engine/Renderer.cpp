@@ -44,13 +44,14 @@ namespace daw {
 
 	void Renderer::Adopt(RenderPlan* plan) {
 		RenderPlan* before = mPlan;
-		const i64 frame = mFrame;
+		const i64 played = mPlayedUntil;
 		if (before && (before->tempo != plan->tempo || before->sampleRate != plan->sampleRate)) {
 			const auto convert = [&](i64 at) { return plan->tempo->GetFrame(before->tempo->GetBeatAtFrame(at, before->sampleRate), plan->sampleRate); };
 			const u32 late = std::max(before->latency, plan->latency);
 			mTimeline.Renumber(mClock - late, late, convert);
+			const bool isBeforeEnd = mFrame < before->loopEndFrame && plan->loopEnd == before->loopEnd;
 			mFrame = convert(mFrame);
-			if (frame < before->loopEndFrame && plan->loopEnd == before->loopEnd)
+			if (isBeforeEnd)
 				mFrame = std::min(mFrame, plan->loopEndFrame - 1);
 			mPlayedUntil = convert(mPlayedUntil);
 			mTimeline.Add({mClock, mFrame, mPlaying, false});
@@ -67,13 +68,8 @@ namespace daw {
 			}
 			if (!mWasPlaying || track.asleep)
 				continue;
-			mSequencer.Reconcile(node, mFrame);
-			const LaneClip* old = clip_player::FindAudio(track.node->lane, frame);
-			const LaneClip* now = clip_player::FindAudio(node.lane, mFrame);
-			if ((old || now) && !(old && now && frame == mFrame && old->program->audio->ContinuesInto(*now->program->audio, frame))) {
-				clip_player::KeepTail(*track.node, frame, clip_player::Cut::Edit);
-				track.riseFrom = mFrame;
-			}
+			mSequencer.Reconcile(node, mPlayedUntil);
+			clip_player::TakeOver(*track.node, played, node, mPlayedUntil);
 		}
 		if (before) {
 			for (TrackNode& node : before->tracks)
@@ -512,11 +508,10 @@ namespace daw {
 		}
 		for (u32 i = 0; i < mStretchCount; ++i) {
 			const Stretch& stretch = mStretches[i];
-			if (stretch.turned) {
-				if (stretch.played)
-					clip_player::KeepTail(node, stretch.cut, clip_player::Cut::Jump);
-				track.riseFrom = stretch.from;
-			}
+			if (stretch.turned && stretch.played && !(track.woke && i == 0))
+				clip_player::Jump(node, stretch.cut);
+			else if (stretch.turned)
+				clip_player::Start(track);
 			if (stretch.playing)
 				clip_player::Play(node, stretch.from, stretch.frames, left + stretch.at, right + stretch.at);
 			clip_player::PlayTail(track, stretch.frames, left + stretch.at, right + stretch.at);

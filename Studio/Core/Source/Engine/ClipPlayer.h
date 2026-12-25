@@ -5,13 +5,9 @@
 
 namespace daw::clip_player {
 	void Play(const TrackNode& node, i64 from, u32 frames, f32* left, f32* right);
-
-	enum class Cut : u8 {
-		Jump,
-		Edit
-	};
-	void KeepTail(const TrackNode& node, i64 at, Cut cut);
 	void PlayTail(TrackRuntime& runtime, u32 frames, f32* left, f32* right);
 
-	const LaneClip* FindAudio(const std::vector<LaneClip>& lane, i64 frame);
+	void Start(TrackRuntime& runtime);
+	void Jump(const TrackNode& node, i64 from);
+	void TakeOver(const TrackNode& before, i64 from, const TrackNode& node, i64 to);
 }

@@ -131,6 +131,15 @@ namespace daw {
 		};
 		std::array<Voice, 2> voices;
 		u32 last = 0;
+
+		void Rename(ClipID from, ClipID to) {
+			for (Voice& voice : voices) {
+				if (voice.run == from)
+					voice.run = to;
+				else if (voice.run == to)
+					voice.run = from;
+			}
+		}
 	};
 
 	struct TrackNode;
@@ -153,8 +162,8 @@ namespace daw {
 		static constexpr u32 kTailFrames = 192;
 		f32 tail[2][kTailFrames] = {};
 		u32 tailAt = kTailFrames;
-		i64 riseFrom = 0;
 		u32 riseFrames = 0;
+		u32 riseAt = 0;
 
 		PeakMeter meter;
 	};

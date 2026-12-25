@@ -272,6 +272,91 @@ namespace daw::test {
 		EXPECT_LT(GetSteepest(all), 0.02);
 	}
 
+	TEST(ClipPlayer, MovedFadeDoesntClick) {
+		Tape stage;
+		stage.SetSample(MakeSignal(480000, [](usize) { return 0.5; }));
+		const ClipID clip = stage.song.AddAudio(stage.track, 0.0, 0.0, 10.0);
+		std::vector<f32> all;
+		stage.Play();
+		for (const f64 fade : {0.0, 19.0, 4.0, 0.0}) {
+			EditAudio(stage, clip, [&](AudioClip& audio) { audio.fadeOut = fade; });
+			stage.Update();
+			const Stereo out = stage.Render(4 * kBeat);
+			all.insert(all.end(), out.left.begin(), out.left.end());
+		}
+		EXPECT_LT(GetSteepest(all), 0.01);
+	}
+
+	TEST(ClipPlayer, EditsAtJumpsDontClick) {
+		const std::function<void(Tape&)> jumps[] = {
+			[](Tape&) {},
+			[](Tape& stage) { stage.Seek(1.003); },
+			[](Tape& stage) { stage.Stop(); },
+		};
+		for (usize kind = 0; kind < std::size(jumps); ++kind) {
+			Tape stage;
+			stage.SetSample(MakeSine(480000, 100.0, 0.5));
+			const ClipID clip = stage.song.AddAudio(stage.track, 0.0, 0.0, 10.0);
+			stage.options.looping = true;
+			stage.options.loopStart = 1.001;
+			stage.options.loopEnd = 200.0 * 256.0 / kBeat;
+			stage.Update();
+			stage.Play();
+			std::vector<f32> all = stage.Render(200 * 256).left;
+			jumps[kind](stage);
+			EditAudio(stage, clip, [](AudioClip& audio) { audio.gainDb = -20.0f; });
+			stage.Update();
+			const Stereo out = stage.Render(4 * 256);
+			all.insert(all.end(), out.left.begin(), out.left.end());
+			EXPECT_LT(GetSteepest(all), 0.04) << "kind " << kind;
+		}
+	}
+
+	TEST(ClipPlayer, RisesDontWaitForOldPlace) {
+		Tape stage;
+		stage.SetSample(MakeSignal(480000, [](usize) { return 0.5; }));
+		stage.song.AddAudio(stage.track, 0.0, 0.0, 1.0);
+		stage.song.AddAudio(stage.track, 10.0, 0.0, 3.0);
+		const auto mute = [&](bool on) {
+			stage.song.Apply([&](Draft& draft) { edits::SetMute(draft, {stage.track}, on); });
+			stage.Update();
+			stage.Render(1024);
+		};
+		stage.Update();
+		stage.Play();
+		stage.Render(256);
+		stage.Seek(11.0);
+		stage.Render(256);
+		mute(true);
+		stage.Seek(1.0);
+		stage.Render(256);
+		mute(false);
+		EXPECT_EQ(stage.Render(256).left.back(), 0.5f);
+		stage.Seek(9.5);
+		stage.Render(256);
+		stage.song.Apply([](Draft& draft) { draft.EditProject().bpm = 240.0; });
+		stage.Update();
+		EXPECT_EQ(stage.Render(kBeat / 2).left.back(), 0.5f);
+	}
+
+	TEST(ClipPlayer, WarpedHalfOutlivesOtherHalf) {
+		for (const WarpMode mode : {WarpMode::Beats, WarpMode::Tones, WarpMode::Complex}) {
+			Tape stage;
+			stage.SetSample(MakeSine(480000, 100.0, 0.5));
+			const ClipID clip = stage.song.AddAudio(stage.track, 0.0, 0.0, 10.0);
+			EditAudio(stage, clip, [&](AudioClip& audio) { Warp(audio, mode, 100.0); });
+			stage.song.Apply([&](Draft& draft) { edits::SplitClips(draft, {clip}, 2.0); });
+			stage.Update();
+			stage.Play();
+			std::vector<f32> all = stage.Render(3 * kBeat).left;
+			stage.song.Apply([&](Draft& draft) { edits::DeleteClips(draft, {clip}); });
+			stage.Update();
+			const Stereo out = stage.Render(kBeat);
+			all.insert(all.end(), out.left.begin(), out.left.end());
+			EXPECT_LT(GetSteepest(all, kBeat), 0.02) << (int)mode;
+		}
+	}
+
 	TEST(ClipPlayer, FluctuationChangesWhilePlaying) {
 		const auto play = [](f32 fluctuation) {
 			Tape stage;

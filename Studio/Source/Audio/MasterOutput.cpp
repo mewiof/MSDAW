@@ -94,6 +94,7 @@ namespace daw {
 		Stop();
 		mEngine = &engine;
 		mCarrier = Handle<AudioResource>(New<SilentCarrier>(MemTag::Audio));
+		sRate.store(0);
 		sEngine.store(&engine);
 		Play();
 	}

@@ -3,7 +3,9 @@
 #include "Base/Background.h"
 #include "Engine/AudioEngine.h"
 
+#include <atomic>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -23,7 +25,7 @@ namespace daw {
 		AudioEngine& mEngine;
 		std::filesystem::path mFile;
 		bool mLoading = false;
-		u32 mNumber = 0;
+		std::shared_ptr<std::atomic<u32>> mNewest = std::make_shared<std::atomic<u32>>(0);
 		std::string mError;
 	};
 }

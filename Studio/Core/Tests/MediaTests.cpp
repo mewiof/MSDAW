@@ -3,9 +3,12 @@
 #include "Media/Decoder.h"
 #include "Media/SampleStore.h"
 #include "Media/WaveWriter.h"
+#include "Session/FilePreview.h"
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <limits>
@@ -201,5 +204,26 @@ namespace daw::test {
 		EXPECT_EQ(store.Request(path).sample->GetFrames(), 3000u);
 		store.Refresh(path);
 		EXPECT_FALSE(store.IsLoading(path));
+	}
+
+	TEST_F(Media, OnlyNewestPreviewIsDecoded) {
+		WriteTone("tone.wav", WaveFormat::PCM24, 20 * 44100);
+		Background background(1);
+		AudioEngine engine({}, 0);
+		FilePreview preview(background, engine);
+		const auto measure = [&](u32 count) {
+			std::mutex gate;
+			std::unique_lock closed(gate);
+			background.Run([&] { const std::lock_guard lock(gate); });
+			for (u32 i = 0; i < count; ++i)
+				preview.Play(mFolder / "tone.wav");
+			const auto start = std::chrono::steady_clock::now();
+			closed.unlock();
+			background.Drain();
+			EXPECT_NE(engine.GetPreview().GetSample(), nullptr);
+			return std::chrono::steady_clock::now() - start;
+		};
+		const auto one = std::min({measure(1), measure(1), measure(1)});
+		EXPECT_LT(measure(40), one * 15);
 	}
 }

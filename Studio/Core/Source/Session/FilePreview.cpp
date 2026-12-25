@@ -12,14 +12,16 @@ namespace daw {
 			std::shared_ptr<Sample> sample = std::make_shared<Sample>();
 			Status status;
 		};
+		const u32 number = *mNewest;
 		mBackground.Run(
-			[file] {
+			[file, number, newest = mNewest] {
 				Loaded loaded;
-				loaded.status = LoadSample(file, *loaded.sample);
+				if (number == *newest)
+					loaded.status = LoadSample(file, *loaded.sample);
 				return loaded;
 			},
-			[this, number = mNumber](Loaded loaded) {
-				if (number != mNumber)
+			[this, number](Loaded loaded) {
+				if (number != *mNewest)
 					return;
 				mLoading = false;
 				if (loaded.status) {
@@ -32,7 +34,7 @@ namespace daw {
 	}
 
 	void FilePreview::Stop() {
-		++mNumber;
+		++*mNewest;
 		mFile.clear();
 		mLoading = false;
 		mEngine.GetPreview().Stop();

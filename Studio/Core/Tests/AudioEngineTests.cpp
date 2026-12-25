@@ -609,6 +609,31 @@ namespace daw::test {
 		check(44100.0);
 	}
 
+	TEST(AudioEngine, ExportDoesntUseAudioThreads) {
+		Desk desk(3);
+		ThreadLog playing;
+		ThreadLog exporting;
+		for (u32 i = 0; i < 8; ++i) {
+			desk.plugins[desk.AddPlugin(desk.song.AddTrack(), "Gain")]->watch = [&](const PlayState& play) {
+				if (play.playing)
+					(play.offline ? exporting : playing).WorkFor(std::chrono::milliseconds(1));
+			};
+		}
+		desk.Run(0.02);
+		desk.engine.Play(0.0);
+		desk.Run(0.1);
+		Exporter::Settings settings;
+		settings.path = GetExportPath();
+		settings.end = 0.2;
+		desk.engine.StartExport(settings);
+		ASSERT_TRUE(FinishExport(desk.engine).ok);
+		ReadExport();
+		EXPECT_GT(playing.threads.size(), 1u);
+		EXPECT_GT(exporting.threads.size(), 1u);
+		for (const std::thread::id thread : exporting.threads)
+			EXPECT_FALSE(playing.threads.contains(thread));
+	}
+
 	TEST(AudioEngine, CanceledExportLeavesNoFile) {
 		std::filesystem::remove(GetExportPath());
 		Desk desk;

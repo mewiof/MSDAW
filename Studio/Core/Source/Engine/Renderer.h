@@ -141,5 +141,6 @@ namespace daw {
 		std::atomic<u32> mPushed{0};
 		std::atomic<u32> mTaken{0};
 		WorkerPool mPool;
+		std::unique_ptr<WorkerPool> mExportPool;
 	};
 }

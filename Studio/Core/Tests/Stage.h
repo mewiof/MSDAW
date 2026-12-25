@@ -5,9 +5,13 @@
 #include "Engine/Renderer.h"
 #include "Rig.h"
 
+#include <chrono>
 #include <map>
 #include <memory>
+#include <mutex>
+#include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace daw::test {
@@ -110,6 +114,21 @@ namespace daw::test {
 		std::vector<i32> mForgotten;
 		std::vector<std::array<f32, 2>> mPast;
 		std::array<f32, 2> mRing{};
+	};
+
+	class ThreadLog {
+	public:
+		void WorkFor(std::chrono::milliseconds time) {
+			const auto start = std::chrono::steady_clock::now();
+			while (std::chrono::steady_clock::now() - start < time) {
+			}
+			const std::lock_guard lock(mMutex);
+			threads.insert(std::this_thread::get_id());
+		}
+
+		std::set<std::thread::id> threads;
+	private:
+		std::mutex mMutex;
 	};
 
 	class Stage {

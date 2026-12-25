@@ -129,7 +129,7 @@ Files decode once in the background, shared by clips. Each has a min/max pyramid
 
 ### 4.8 Export
 
-Realtime rendering pauses, a background thread runs the same renderer (with progress/cancel). 16-bit (dither)/24-bit/float at any sample rate, measures peak + integrated loudness. "Render to New Track" uses the same path.
+Realtime rendering pauses, a background thread + separate helpers run the same renderer below normal priority (with progress/cancel). 16-bit (dither)/24-bit/float at any sample rate, measures peak + integrated loudness. "Render to New Track" uses the same path.
 
 With a tail, clips after the end aren't audible. The file ends after 1/2 s of silence.
 

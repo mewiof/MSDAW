@@ -3,6 +3,7 @@
 #include <immintrin.h>
 
 #include <algorithm>
+#include <optional>
 
 namespace daw {
 	FlushDenormals::FlushDenormals() : mBefore(_mm_getcsr()) {
@@ -13,9 +14,9 @@ namespace daw {
 		_mm_setcsr(mBefore);
 	}
 
-	WorkerPool::WorkerPool(u32 threads) {
+	WorkerPool::WorkerPool(u32 threads, Priority priority) {
 		for (u32 i = 0; i < threads; ++i)
-			mThreads.emplace_back([this] { Loop(); });
+			mThreads.emplace_back([this, priority] { Loop(priority); });
 	}
 
 	WorkerPool::~WorkerPool() {
@@ -25,8 +26,12 @@ namespace daw {
 			thread.join();
 	}
 
-	void WorkerPool::Loop() {
-		const AudioPriority priority;
+	void WorkerPool::Loop(Priority priority) {
+		std::optional<AudioPriority> audio;
+		if (priority == Priority::Audio)
+			audio.emplace();
+		else
+			LowerThreadPriority();
 		const FlushDenormals guard;
 		for (;;) {
 			mWake.Acquire();

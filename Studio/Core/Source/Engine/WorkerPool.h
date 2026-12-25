@@ -12,7 +12,12 @@
 namespace daw {
 	class WorkerPool {
 	public:
-		explicit WorkerPool(u32 threads);
+		enum class Priority : u8 {
+			Audio,
+			Low
+		};
+
+		explicit WorkerPool(u32 threads, Priority priority = Priority::Audio);
 		~WorkerPool();
 		WorkerPool(const WorkerPool&) = delete;
 		WorkerPool& operator=(const WorkerPool&) = delete;
@@ -20,7 +25,7 @@ namespace daw {
 		void Run(void (*work)(void* context), void* context, u32 helpers);
 		u32 GetThreadCount() const { return (u32)mThreads.size(); }
 	private:
-		void Loop();
+		void Loop(Priority priority);
 
 		static constexpr u32 kOpen = 1u << 31;
 

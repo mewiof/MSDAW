@@ -212,10 +212,12 @@ namespace daw {
 				node.runtime->node = nullptr;
 		}
 		delete std::exchange(mPlan, nullptr);
+		mExportPool.reset();
 		Collect();
 	}
 
 	void Renderer::StartOver(std::unique_ptr<RenderPlan> plan) {
+		mExportPool = std::make_unique<WorkerPool>(mPool.GetThreadCount(), WorkerPool::Priority::Low);
 		Rest();
 		Adopt(plan.release());
 		Reset();
@@ -439,7 +441,8 @@ namespace daw {
 			if (mPlan->tracks[i].dependencies == 0)
 				mPlan->ready[mPushed.fetch_add(1, std::memory_order_relaxed)].store((i32)i, std::memory_order_relaxed);
 		}
-		mPool.Run([](void* context) { static_cast<Renderer*>(context)->Work(); }, this, count - 1);
+		WorkerPool& pool = mExportPool ? *mExportPool : mPool;
+		pool.Run([](void* context) { static_cast<Renderer*>(context)->Work(); }, this, count - 1);
 	}
 
 	void Renderer::Work() {

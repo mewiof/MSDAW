@@ -1,5 +1,6 @@
 #include "Engine/Exporter.h"
 
+#include "Base/Thread.h"
 #include "DSP/Math.h"
 
 #include <algorithm>
@@ -49,7 +50,10 @@ namespace daw {
 	}
 
 	void Exporter::Start() {
-		mThread = std::thread([this] { Run(); });
+		mThread = std::thread([this] {
+			LowerThreadPriority();
+			Run();
+		});
 	}
 
 	Status Exporter::Run() {

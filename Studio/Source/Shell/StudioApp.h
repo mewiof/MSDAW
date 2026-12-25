@@ -18,7 +18,9 @@ namespace daw {
 		void OnEnable() override;
 		void OnDisable() override;
 		void OnUpdate() override;
+		void OnLateUpdate() override;
 	private:
+		void Refresh();
 		void OnFilesDropped(const FilesDroppedEvent& event);
 
 		std::unique_ptr<Studio> mStudio;

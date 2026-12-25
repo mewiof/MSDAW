@@ -19,6 +19,5 @@ namespace daw {
 		ui::ElementHandle mLabel;
 		std::string mText;
 		bool mActive = false;
-		bool mReleased = false;
 	};
 }

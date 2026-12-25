@@ -5,8 +5,7 @@
 namespace daw {
 	LiveInput::LiveInput(Session& session, const Preferences& preferences) : mSession(session), mPreferences(preferences), mHardware([&session](const MIDIEvent& event) { session.GetEngine().PlayInput(event); }) {}
 
-	void LiveInput::Update(TrackID track, f64 seconds) {
-		mSeconds = seconds;
+	void LiveInput::Update(TrackID track) {
 		mTrack = track;
 		mSession.GetEngine().SetInputTrack(track);
 		if (mIgnored != mPreferences.ignoredInputs) {

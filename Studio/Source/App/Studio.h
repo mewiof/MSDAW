@@ -48,6 +48,12 @@ namespace daw {
 		Studio(const Studio&) = delete;
 		Studio& operator=(const Studio&) = delete;
 
+		// session + views (they must match the document before the next input)
+		std::function<void()> onRefresh;
+		// before the UI gets this frame's input
+		void HandleKeys();
+		// after the UI got it
+		void HandleClicks();
 		void Update();
 
 		Kit& GetKit() { return mKit; }
@@ -96,9 +102,16 @@ namespace daw {
 		void OpenMenu(const Life& life, Vec2 anchor, std::vector<ui::Widgets::MenuItem> items);
 		void OpenMenu(const Life& life, std::vector<ui::Widgets::MenuItem> items) { OpenMenu(life, mKit.GetContext().GetPointerPosition(), std::move(items)); }
 	private:
+		struct KeyInput {
+			KeyPress press;
+			bool down = false;
+			bool repeated = false;
+			bool plugin = false;
+		};
 		static Session::Settings MakeSettings();
-		void HandleKeys();
-		void PressKey(const KeyPress& press, bool repeated);
+		void TakeKeys(std::vector<KeyInput>& keys);
+		bool TakeKey(const KeyInput& key);
+		bool PressKey(const KeyPress& press, bool repeated);
 		void UpdateControl();
 		void SavePreferences();
 		bool CanRecord();
@@ -122,6 +135,8 @@ namespace daw {
 		CommandTarget* mShell = nullptr;
 		ValueTarget* mValueTarget = nullptr;
 		std::vector<std::function<void()>> mLater;
+		std::vector<KeyInput> mKeys;
+		std::vector<KeyInput> mKeysAfterClick;
 		DragItem mDragItem;
 		TempoMap mTempo;
 		u32 mTempoRevision = 0;

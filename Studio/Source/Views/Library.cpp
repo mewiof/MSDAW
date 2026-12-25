@@ -98,12 +98,15 @@ namespace daw {
 		mKit.SetHeight(mFilesSection.box, std::max(rest - plugins - kSplitter, 0.0f));
 	}
 
-	void Library::Update() {
+	void Library::Place() {
 		const bool open = mPreferences.libraryOpen;
 		mKit.SetShown(mRail, !open);
 		mKit.SetShown(mBody, open);
 		mKit.SetWidth(mRoot, open ? mPreferences.libraryWidth : theme::kLibraryRail);
-		if (!open)
+	}
+
+	void Library::Update() {
+		if (!mPreferences.libraryOpen)
 			mWorkspace.area = mWorkspace.area == Area::Library ? Area::Arrangement : mWorkspace.area;
 		else
 			PlaceSections();

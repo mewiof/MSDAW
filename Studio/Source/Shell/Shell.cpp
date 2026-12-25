@@ -13,13 +13,25 @@ namespace daw {
 	}
 
 	void Shell::Update() {
+		const ElementHandle hovered = GetContext().GetHovered();
+		UpdateViews();
+		mKit.Settle();
+		// something else can be under the mouse now
+		if (!(GetContext().GetHovered() == hovered))
+			UpdateViews();
+	}
+
+	void Shell::UpdateViews() {
+		mLibrary.Place();
+		mKit.SetShown(mSplitter.GetElement(), mPreferences.libraryOpen);
+		mPanel.Place();
+		mKit.SetShown(mMiddle, !mPanel.IsExpanded());
+		mKit.Settle();
 		mMenu.Update();
 		mTransport.Update();
 		mLibrary.Update();
-		mKit.SetShown(mSplitter.GetElement(), mPreferences.libraryOpen);
 		mArrangement.Update();
 		mPanel.Update();
-		mKit.SetShown(mMiddle, !mPanel.IsExpanded());
 		mHistory.Update();
 		mSettings.Update();
 		mNotices.Update();

@@ -44,24 +44,24 @@ namespace daw {
 		SavePreferences();
 	}
 
-	void Studio::Update() {
-		mSeconds = GetSteadySeconds();
+	void Studio::HandleClicks() {
 		mKit.Update();
 		mEntry.Update();
 		for (const std::function<void()>& action : std::exchange(mLater, {}))
 			action();
-		HandleKeys();
+		if (!mKeysAfterClick.empty()) {
+			onRefresh();
+			TakeKeys(mKeysAfterClick);
+		}
+	}
+
+	void Studio::Update() {
 		UpdateControl();
 
 		const Track* track = find::TrackByID(GetProject(), mWorkspace.GetTrack(GetProject()));
-		mLive.Update(track && (find::HasInstrument(track->devices) || mSession.GetPlugins().TakesNotes(track->devices)) ? track->id : TrackID(), mSeconds);
+		mLive.Update(track && (find::HasInstrument(track->devices) || mSession.GetPlugins().TakesNotes(track->devices)) ? track->id : TrackID());
 
-		mSession.SetEditorSettings({GetNativeWindow(), mPreferences.nativeEditors, [this](const EditorKey& key) {
-			if (key.down)
-				PressKey({GetKeyName(key.code), key.ctrl, key.shift, key.alt}, false);
-			else
-				mLive.ReleaseKey(GetKeyName(key.code));
-		}});
+		mSession.SetEditorSettings({GetNativeWindow(), mPreferences.nativeEditors, [this](const EditorKey& key) { mKeys.push_back({{GetKeyName(key.code), key.ctrl, key.shift, key.alt}, key.down, false, true}); }});
 		mSession.GetEngine().SetMetronome(mPreferences.metronome);
 		mSession.GetEngine().SetChaseNotes(mPreferences.chaseNotes);
 		mSession.Update(mSeconds);
@@ -95,47 +95,67 @@ namespace daw {
 	}
 
 	void Studio::HandleKeys() {
+		mSeconds = GetSteadySeconds();
+		mLive.SetTime(mSeconds);
 		const bool focused = mWindow.IsValid() && mWindow->IsFocused();
 		if (mFocused && !focused)
 			mLive.ReleaseKeys();
 		mFocused = focused;
 
-		ui::Context& context = mKit.GetContext();
+		bool pressed = false;
+		bool clicked = false;
 		for (const InputEvent& event : Input::GetFrameEvents()) {
-			if (event.type == InputEventType::MouseDown)
-				mValueTarget = nullptr;
-			if (event.type == InputEventType::KeyUp)
-				mLive.ReleaseKey(GetKeyName(event.key));
-			if (event.type != InputEventType::KeyDown)
+			pressed |= event.type == InputEventType::MouseDown;
+			clicked |= event.type == InputEventType::MouseDown || event.type == InputEventType::MouseUp;
+			if (event.type != InputEventType::KeyDown && event.type != InputEventType::KeyUp)
 				continue;
-			if (context.WantsKeyboard() || context.GetOpenPopupCount() > 0) {
-				mLive.ReleaseKeys();
-				continue;
-			}
-			PressKey(MakeKeyPress(GetKeyName(event.key), event.mods), event.repeat);
+			(clicked ? mKeysAfterClick : mKeys).push_back({MakeKeyPress(GetKeyName(event.key), event.mods), event.type == InputEventType::KeyDown, event.repeat});
+		}
+		TakeKeys(mKeys);
+		if (pressed)
+			mValueTarget = nullptr;
+	}
+
+	void Studio::TakeKeys(std::vector<KeyInput>& keys) {
+		for (const KeyInput& key : std::exchange(keys, {})) {
+			if (TakeKey(key))
+				onRefresh();
 		}
 	}
 
-	void Studio::PressKey(const KeyPress& press, bool repeated) {
+	bool Studio::TakeKey(const KeyInput& key) {
+		if (!key.down) {
+			mLive.ReleaseKey(key.press.key);
+			return false;
+		}
+		if (!key.plugin && (mKit.GetContext().WantsKeyboard() || mKit.GetContext().GetOpenPopupCount() > 0)) {
+			mLive.ReleaseKeys();
+			return false;
+		}
+		return PressKey(key.press, key.repeated);
+	}
+
+	bool Studio::PressKey(const KeyPress& press, bool repeated) {
 		if (press.key.empty())
-			return;
+			return false;
 		const bool plain = !press.ctrl && !press.alt && !press.shift;
 		if (plain && mValueTarget && ((press.key.size() == 1 && press.key.front() >= '0' && press.key.front() <= '9') || press.key == "Minus" || press.key == "Period")) {
 			mValueTarget->StartTyping();
-			return;
+			return false;
 		}
 		if (GetTarget() && GetTarget()->PressKey(press))
-			return;
+			return true;
 		const bool turnsClips = press.key == "D" && mWorkspace.area == Area::Arrangement && !mWorkspace.clips.IsEmpty();
 		if (plain && !turnsClips && mLive.PressKey(press.key))
-			return;
+			return false;
 		const Command command = plain && press.key == "D" ? Command::ToggleActive : commands::FindByKeys(press);
 		if (command == Command::None)
-			return;
+			return false;
 		static constexpr Command kRepeats[] = {Command::Undo, Command::Redo, Command::Duplicate};
 		if (repeated && std::ranges::find(kRepeats, command) == std::end(kRepeats))
-			return;
+			return false;
 		Run(command);
+		return true;
 	}
 
 	bool Studio::CanRun(Command command) {

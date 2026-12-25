@@ -13,6 +13,7 @@ namespace daw {
 		Library(Studio& studio, ElementHandle parent);
 		~Library();
 
+		void Place();
 		void Update();
 		void Focus();
 

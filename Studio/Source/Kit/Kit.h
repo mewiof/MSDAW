@@ -24,11 +24,9 @@ namespace daw {
 		Hint& GetHint() { return mHint; }
 		Drag& GetDrag() { return mDrag; }
 		f32 GetScale() const { return mContext.GetContentScale(); }
-		void Update() {
-			mTexts.Update();
-			mHint.Update();
-			mDrag.Update();
-		}
+		void Update();
+		// boxes are up to date after this (not from a UI callback)
+		void Settle() { mContext.Update(); }
 
 		ElementHandle Box(ElementHandle parent, std::string_view classes = {});
 		ElementHandle Popup(std::string_view classes);

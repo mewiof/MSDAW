@@ -49,6 +49,7 @@ namespace daw {
 		const Handle<Window> window = WindowSystem::GetPrimaryWindow();
 		mStudio = std::make_unique<Studio>(*context, window);
 		mShell = std::make_unique<Shell>(*mStudio, panel->FindElement("root"));
+		mStudio->onRefresh = [this] { Refresh(); };
 		mOutput.Start(mStudio->GetSession().GetEngine());
 		WindowEvents::FilesDropped.Subscribe(EventBus::GetGlobal(), Handle<StudioApp>(this), &StudioApp::OnFilesDropped);
 #ifndef MSDAW_CONSOLE
@@ -88,8 +89,19 @@ namespace daw {
 			return;
 		if (UIPanelRenderer* panel = GetOwner()->GetComponent<UIPanelRenderer>().Get(); panel && panel->GetPanelSettings().IsValid())
 			panel->GetPanelSettings()->scale = mStudio->GetPreferences().interfaceScale;
+		mStudio->HandleKeys();
+	}
+
+	void StudioApp::OnLateUpdate() {
+		if (!mStudio)
+			return;
 		if (mCloseGuard.TakeRequest())
 			mStudio->GetFlow().Exit();
+		mStudio->HandleClicks();
+		Refresh();
+	}
+
+	void StudioApp::Refresh() {
 		mStudio->Update();
 		mOutput.Update(mStudio->GetSeconds());
 		mShell->SetAudioRunning(mOutput.IsRunning());

@@ -9,6 +9,7 @@ namespace daw {
 	public:
 		BottomPanel(Studio& studio, ElementHandle parent);
 
+		void Place();
 		void Update();
 
 		bool IsExpanded() const { return mExpanded && mPreferences.panelOpen && mWorkspace.panel == Workspace::Panel::Clip; }

@@ -34,7 +34,7 @@ namespace daw {
 		GetContext().SetTint(tab.icon, on ? theme::kAccent : theme::kTextMuted);
 	}
 
-	void BottomPanel::Update() {
+	void BottomPanel::Place() {
 		const bool open = mPreferences.panelOpen;
 		const bool devices = mWorkspace.panel == Workspace::Panel::Devices;
 		const bool expanded = IsExpanded();
@@ -42,6 +42,14 @@ namespace daw {
 		mKit.SetClass(mRoot, "fill", expanded);
 		mKit.SetHeight(mRoot, open ? mPreferences.panelHeight : theme::kTabHeight);
 		mKit.SetShown(mBody, open);
+		mKit.SetShown(mDevicesBody, devices);
+		mKit.SetShown(mClipBody, !devices);
+	}
+
+	void BottomPanel::Update() {
+		const bool open = mPreferences.panelOpen;
+		const bool devices = mWorkspace.panel == Workspace::Panel::Devices;
+		const bool expanded = IsExpanded();
 		ShowTab(mDevicesTab, open && devices);
 		ShowTab(mClipTab, open && !devices);
 		mKit.SetShown(mExpand.GetElement(), open && !devices);
@@ -49,8 +57,6 @@ namespace daw {
 		mExpand.SetTooltip(expanded ? "Back to the arrangement" : "Use the full window");
 		mFold.SetIcon(open ? Icon::ChevronDown : Icon::ChevronUp);
 		mFold.SetTooltip(open ? "Hide the panel" : "Show the panel");
-		mKit.SetShown(mDevicesBody, devices);
-		mKit.SetShown(mClipBody, !devices);
 		if (open && devices)
 			mDevices->Update();
 		if (open && !devices)

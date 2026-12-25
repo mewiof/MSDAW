@@ -2,13 +2,10 @@
 
 #include "Kit/Kit.h"
 
-#include <utility>
-
 namespace daw {
 	void Drag::Start(std::string_view text) {
 		mText = text;
 		mActive = true;
-		mReleased = false;
 	}
 
 	void Drag::Update() {
@@ -18,8 +15,7 @@ namespace daw {
 			return;
 		ui::Context& context = mKit.GetContext();
 		const Vec2 at = context.GetPointerPosition();
-		// drop 1 frame later (context gets the last move after this)
-		if (std::exchange(mReleased, !Input::IsMouseButtonDown(MouseButton::Left))) {
+		if (!Input::IsMouseButtonDown(MouseButton::Left)) {
 			mActive = false;
 			mKit.Remove(mLabel);
 			context.DeliverDrop({}, at);

@@ -10,20 +10,23 @@ namespace daw {
 
 	void Arrangement::Update() {
 		const f32 height = mKit.GetBox(mRoot).h;
-		if (height <= 0.0f)
-			return;
+		const bool visible = height > 0.0f;
+		// commands use the lanes even if they're hidden
 		mSpace.Update(mDocument.Get(), mDocument.view, height);
-		if (const std::optional<TrackID> track = std::exchange(mWorkspace.reveal, std::nullopt))
-			mSpace.Reveal(mDocument.view, *track);
-		mLanes.Update();
-		mTracks.Update();
+		if (visible) {
+			if (const std::optional<TrackID> track = std::exchange(mWorkspace.reveal, std::nullopt))
+				mSpace.Reveal(mDocument.view, *track);
+			mLanes.Update();
+			mTracks.Update();
+		}
 
 		if (std::optional<FileImport::Result> result = mSession.GetImport().Take()) {
 			for (const std::string& error : result->errors)
 				mStudio.Report(Status::Error(error));
 			if (!result->clips.empty()) {
 				mWorkspace.SelectClips(mDocument.Get(), std::move(result->clips));
-				mLanes.RevealClip();
+				if (visible)
+					mLanes.RevealClip();
 			}
 		}
 	}

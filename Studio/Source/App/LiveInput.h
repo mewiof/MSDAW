@@ -16,7 +16,9 @@ namespace daw {
 	public:
 		LiveInput(Session& session, const Preferences& preferences);
 
-		void Update(TrackID track, f64 seconds);
+		// time of the frame (recorded notes start there)
+		void SetTime(f64 seconds) { mSeconds = seconds; }
+		void Update(TrackID track);
 
 		bool PressKey(std::string_view key);
 		void ReleaseKey(std::string_view key);

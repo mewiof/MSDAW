@@ -153,6 +153,7 @@ namespace daw {
 			mRoll->Rest();
 			return;
 		}
+		mKit.Settle();
 		const Clip& clip = *place.clip;
 		mClip = clip.id;
 		mOn.SetOn(clip.enabled);

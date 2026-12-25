@@ -31,23 +31,25 @@ namespace daw {
 			GetContext().SetScrollOffset(mStrip, Vec2(0.0f, 0.0f));
 		}
 		mRow->Update(track->devices);
+		mKit.Settle();
 		mKit.SetShown(mBar->GetElement(), MakeBar().IsNeeded());
-
 		if (const DeviceID focus = mWorkspace.devices.GetFocus(); focus != mShown) {
 			mShown = focus;
-			mReveal = focus ? 3 : 0;
+			Reveal(focus);
 		}
-		if (mReveal > 0 && --mReveal == 0) {
-			if (const Card* card = mRow->Find(mShown)) {
-				const ui::Rect box = mKit.GetBox(card->GetElement());
-				const ui::Rect strip = mKit.GetBox(mStrip);
-				const f64 position = MakeBar().position;
-				if (box.x < strip.x || box.w > strip.w)
-					ScrollTo(position + box.x - strip.x - 8.0);
-				else if (box.x + box.w > strip.x + strip.w)
-					ScrollTo(position + box.x + box.w - strip.x - strip.w + 8.0);
-			}
-		}
+	}
+
+	void DevicePanel::Reveal(DeviceID device) {
+		const Card* card = mRow->Find(device);
+		if (!card)
+			return;
+		const ui::Rect box = mKit.GetBox(card->GetElement());
+		const ui::Rect strip = mKit.GetBox(mStrip);
+		const f64 position = MakeBar().position;
+		if (box.x < strip.x || box.w > strip.w)
+			ScrollTo(position + box.x - strip.x - 8.0);
+		else if (box.x + box.w > strip.x + strip.w)
+			ScrollTo(position + box.x + box.w - strip.x - strip.w + 8.0);
 	}
 
 	ScrollBar DevicePanel::MakeBar() const {

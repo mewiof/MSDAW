@@ -19,9 +19,7 @@ namespace daw {
 		ui::ElementHandle mElement;
 		std::string mWanted;
 		std::string mText;
-		bool mPlaced = false;
 		f64 mSince = 0.0;
 		f64 mHidden = -1.0;
-		Vec2 mMouse;
 	};
 }

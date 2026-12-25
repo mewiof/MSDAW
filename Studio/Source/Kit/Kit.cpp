@@ -5,6 +5,12 @@ namespace daw {
 		theme::Install(context);
 	}
 
+	void Kit::Update() {
+		mTexts.Update();
+		mHint.Update();
+		mDrag.Update();
+	}
+
 	ElementHandle Kit::Box(ElementHandle parent, std::string_view classes) {
 		const ElementHandle element = mContext.CreateElement();
 		AddClasses(element, classes);
@@ -64,8 +70,10 @@ namespace daw {
 	}
 
 	void Kit::Remove(ElementHandle& element) {
-		if (mContext.IsAlive(element))
+		if (mContext.IsAlive(element)) {
+			mContext.SetVisible(element, false);
 			mContext.DestroyElementNextUpdate(element);
+		}
 		element = {};
 	}
 

@@ -28,6 +28,7 @@ namespace daw {
 		};
 		ScrollBar MakeBar() const;
 		void ScrollTo(f64 position);
+		void Reveal(DeviceID device);
 		void Paste();
 
 		ElementHandle mRoot;
@@ -35,6 +36,5 @@ namespace daw {
 		std::unique_ptr<CardRow> mRow;
 		std::unique_ptr<Bar> mBar;
 		DeviceID mShown;
-		u32 mReveal = 0;
 	};
 }

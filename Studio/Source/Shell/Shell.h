@@ -25,6 +25,8 @@ namespace daw {
 		void Run(Command command) override;
 		bool IsOn(Command command) const override;
 	private:
+		void UpdateViews();
+
 		ElementHandle mRoot;
 		MenuBar mMenu;
 		TransportBar mTransport;

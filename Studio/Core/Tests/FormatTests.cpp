@@ -241,6 +241,34 @@ namespace daw::test {
 		EXPECT_GE(file.warnings.size(), 3u);
 	}
 
+	TEST(ProjectFormat, LimitsSoundsAndCurves) {
+		const std::string text = R"({"format": "MSDAW project", "version": 1, "tracks": [
+			{"id": 1, "clips": [
+				{"file": "C:/a.wav", "start": 1e18, "length": 1e300, "gain": 1000, "semitones": -1e6, "warp": {"bpm": 0, "grainMs": 0}},
+				{"start": 0, "sequence": 5, "length": 1e30, "offset": 1e30}],
+			"devices": [{"id": 2, "type": "Limiter", "automation": [{"param": "Gain", "points": [[1e16, 1e30], [0, -1e30]]}]}],
+			"automation": [{"param": "Volume", "points": [[0, 1e30]]}]}],
+			"sequences": [{"id": 5, "notes": [[1e30, 1e30, 60, 100]]}], "view": {"loop": [0, 1e30], "scrollBeat": 1e30}})";
+		ProjectFile file;
+		ASSERT_TRUE(ReadProject(text, {}, file));
+		constexpr f64 kFar = 1e8;
+		const Track& track = *file.project->tracks[0];
+		const Clip& sound = *track.clips[1];
+		EXPECT_LT(sound.start, kFar);
+		EXPECT_LT(clips::GetLength(sound, TempoMap()), kFar);
+		EXPECT_EQ(sound.GetAudio()->gainDb, 24.0f);
+		EXPECT_EQ(sound.GetAudio()->semitones, -48.0);
+		EXPECT_EQ(sound.GetAudio()->warp.bpm, 20.0);
+		EXPECT_EQ(sound.GetAudio()->warp.grainMs, 20.0f);
+		EXPECT_LT(track.clips[0]->GetMIDI()->length + track.clips[0]->GetMIDI()->offset, kFar);
+		EXPECT_LT(file.project->sequences[0]->notes[0].GetEnd(), kFar);
+		EXPECT_EQ(track.curves[0]->points[0].value, kMaxVolumeDb);
+		EXPECT_EQ(track.devices[0]->curves[0]->points[0].value, FindParam(*FindDeviceType("Limiter"), "Gain")->minimum);
+		EXPECT_LT(track.devices[0]->curves[0]->points[1].beat, kFar);
+		EXPECT_LT(file.view.loopEnd, kFar);
+		EXPECT_LT(file.view.scrollBeat, kFar);
+	}
+
 	TEST(ProjectFormat, KeepsFinestGrid) {
 		Song song;
 		const ClipID clip = song.AddMIDI(song.AddTrack(), 0.0, 4.0);
@@ -251,6 +279,18 @@ namespace daw::test {
 		ASSERT_TRUE(ReadProject(WriteProject(*song.project, view, {}), {}, file));
 		EXPECT_EQ(file.view.grid, view.grid);
 		EXPECT_EQ(file.view.clipGrids.at(file.project->tracks[0]->clips[0]->id), view.clipGrids[clip]);
+	}
+
+	TEST(ProjectFormat, RacksHaveAChain) {
+		const std::string text = R"({"format": "MSDAW project", "version": 1, "tracks": [{"id": 1, "devices": [
+			{"id": 2, "type": "Rack"},
+			{"id": 3, "type": "Rack", "rack": {"chains": [{"id": 4, "devices": [{"id": 5, "type": "Rack", "rack": {"chains": []}}]}]}}]}]})";
+		ProjectFile file;
+		ASSERT_TRUE(ReadProject(text, {}, file));
+		const std::vector<Ref<Device>>& devices = file.project->tracks[0]->devices;
+		EXPECT_EQ(devices[0]->GetRack()->chains.size(), 1u);
+		ASSERT_EQ(devices[1]->GetRack()->chains.size(), 1u);
+		EXPECT_EQ(devices[1]->GetRack()->chains[0]->devices.at(0)->GetRack()->chains.size(), 1u);
 	}
 
 	TEST(ProjectFormat, LooksForSampleOnce) {

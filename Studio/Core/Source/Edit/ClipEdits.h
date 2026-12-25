@@ -48,6 +48,7 @@ namespace daw::edits {
 	void ReverseClips(Draft& draft, const ClipIDs& ids);
 	void MakeClipsUnique(Draft& draft, const ClipIDs& ids);
 
+	void KeepInRange(AudioClip& audio);
 	void EditAudioClips(Draft& draft, const ClipIDs& ids, const std::function<void(AudioClip&, const Clip&)>& edit);
 	void SetWarpEnabled(Draft& draft, const ClipIDs& ids, bool enabled);
 

@@ -3,6 +3,7 @@
 #include "Base/JSON.h"
 #include "Base/Text.h"
 #include "Devices/DeviceTypes.h"
+#include "Edit/ClipEdits.h"
 #include "Format/FormatShared.h"
 
 #include <algorithm>
@@ -85,17 +86,17 @@ namespace daw {
 			mixer.solo = value["solo"].AsBool();
 		}
 
-		template <typename KeyFinder>
-		void ReadCurves(const JSONValue& value, std::vector<Ref<Curve>>& curves, KeyFinder&& findKey) {
+		template <typename Bind>
+		void ReadCurves(const JSONValue& value, std::vector<Ref<Curve>>& curves, Bind&& bind) {
 			for (const JSONValue& entry : value.Items()) {
 				auto curve = std::make_shared<Curve>();
 				curve->name = entry["param"].AsString();
-				if (!findKey(entry, curve->key)) {
+				for (const JSONValue& point : entry["points"].Items())
+					curve->points.push_back({PointID::New(), format::LimitTime(point.At(0).AsNumber()), point.At(1).AsNumber(), std::clamp(point.At(2).AsFloat(), -curves::kMaxTension, curves::kMaxTension)});
+				if (!bind(entry, *curve)) {
 					mOut.warnings.push_back(std::format("Automation of \"{}\" dropped (no such parameter)", curve->name));
 					continue;
 				}
-				for (const JSONValue& point : entry["points"].Items())
-					curve->points.push_back({PointID::New(), std::max(point.At(0).AsNumber(), 0.0), point.At(1).AsNumber(), std::clamp(point.At(2).AsFloat(), -curves::kMaxTension, curves::kMaxTension)});
 				std::stable_sort(curve->points.begin(), curve->points.end(), [](const CurvePoint& a, const CurvePoint& b) { return a.beat < b.beat; });
 				if (!curve->points.empty())
 					curves.push_back(curve);
@@ -103,10 +104,11 @@ namespace daw {
 		}
 
 		void ReadMixerCurves(const JSONValue& value, std::vector<Ref<Curve>>& curves, bool master) {
-			ReadCurves(value, curves, [&](const JSONValue& entry, ParamKey& key) {
+			ReadCurves(value, curves, [&](const JSONValue&, Curve& curve) {
 				for (const MixerParam param : {MixerParam::Volume, MixerParam::Pan, MixerParam::BPM}) {
-					if (entry["param"].AsString() == GetMixerSpec(param).id && (param != MixerParam::BPM || master)) {
-						key = (ParamKey)param;
+					if (curve.name == GetMixerSpec(param).id && (param != MixerParam::BPM || master)) {
+						curve.key = (ParamKey)param;
+						format::LimitValues(curve, &GetMixerSpec(param));
 						return true;
 					}
 				}
@@ -124,8 +126,8 @@ namespace daw {
 			track->color = ParseColor(value["color"].AsString());
 			ReadMixer(value, track->mixer);
 			ReadMixerCurves(value["automation"], track->curves, track->IsMaster());
-			ReadCurves(value["unresolved"], track->unresolved, [](const JSONValue&, ParamKey& key) {
-				key = kUnresolvedParam;
+			ReadCurves(value["unresolved"], track->unresolved, [](const JSONValue&, Curve& curve) {
+				curve.key = kUnresolvedParam;
 				return true;
 			});
 			ReadDevices(value["devices"], track->devices);
@@ -155,7 +157,7 @@ namespace daw {
 			sequence->id = SequenceID::New();
 			for (const JSONValue& entry : value["notes"].Items()) {
 				Note note;
-				note.start = std::max(entry.At(0).AsNumber(), 0.0);
+				note.start = entry.At(0).AsNumber();
 				note.duration = entry.At(1).AsNumber(1.0);
 				note.pitch = (u8)std::clamp<i64>(entry.At(2).AsInteger(60), 0, 127);
 				note.velocity = (u8)std::clamp<i64>(entry.At(3).AsInteger(100), 1, 127);
@@ -169,29 +171,30 @@ namespace daw {
 			auto clip = std::make_shared<Clip>();
 			clip->id = ClipID::New();
 			clip->name = value["name"].AsString();
-			clip->start = std::max(value["start"].AsNumber(), 0.0);
+			clip->start = format::LimitTime(value["start"].AsNumber());
 			clip->enabled = value["enabled"].AsBool(true);
 			if (value["file"].IsString()) {
 				AudioClip audio;
 				audio.path = mSamples.Find(value["relative"].AsString(), value["file"].AsString());
-				audio.length = std::max(value["length"].AsNumber(), 0.0);
-				audio.offset = std::max(value["offset"].AsNumber(), 0.0);
-				audio.fileLength = std::max(value["fileLength"].AsNumber(), 0.0);
+				audio.length = format::LimitTime(value["length"].AsNumber());
+				audio.offset = format::LimitTime(value["offset"].AsNumber());
+				audio.fileLength = format::LimitTime(value["fileLength"].AsNumber());
 				audio.reversed = value["reversed"].AsBool();
 				audio.gainDb = value["gain"].AsFloat();
 				audio.semitones = value["semitones"].AsNumber();
 				audio.cents = value["cents"].AsNumber();
-				audio.fadeIn = std::max(value["fadeIn"].AsNumber(), 0.0);
-				audio.fadeOut = std::max(value["fadeOut"].AsNumber(), 0.0);
+				audio.fadeIn = format::LimitTime(value["fadeIn"].AsNumber());
+				audio.fadeOut = format::LimitTime(value["fadeOut"].AsNumber());
 				if (const JSONValue& warp = value["warp"]; warp.IsObject()) {
 					audio.warp.enabled = warp["enabled"].AsBool();
 					audio.warp.mode = (WarpMode)std::clamp<i64>(warp["mode"].AsInteger(), 0, (i64)WarpMode::ComplexPro);
-					audio.warp.bpm = std::clamp(warp["bpm"].AsNumber(audio.warp.bpm), 20.0, 999.0);
+					audio.warp.bpm = warp["bpm"].AsNumber(audio.warp.bpm);
 					audio.warp.envelope = warp["envelope"].AsFloat(audio.warp.envelope);
 					audio.warp.grainMs = warp["grainMs"].AsFloat(audio.warp.grainMs);
 					audio.warp.fluctuation = warp["fluctuation"].AsFloat(audio.warp.fluctuation);
 					audio.warp.formants = warp["formants"].AsFloat(audio.warp.formants);
 				}
+				edits::KeepInRange(audio);
 				clip->content = std::move(audio);
 			} else {
 				const i64 id = value["sequence"].AsInteger();
@@ -202,7 +205,7 @@ namespace daw {
 					empty->id = SequenceID::New();
 					sequence = empty;
 				}
-				clip->content = MIDIClip{sequence->id, std::max(value["length"].AsNumber(4.0), clips::kMinLength), std::max(value["offset"].AsNumber(), 0.0)};
+				clip->content = MIDIClip{sequence->id, std::max(format::LimitTime(value["length"].AsNumber(4.0)), clips::kMinLength), format::LimitTime(value["offset"].AsNumber())};
 			}
 			GridSetting grid;
 			if (ReadGrid(value["grid"], grid))
@@ -236,16 +239,19 @@ namespace daw {
 					if (const ParamSpec* spec = FindParam(*type, entry.first))
 						device->values[spec->key] = params::Clamp(*spec, entry.second.AsNumber(spec->initial));
 				}
-				ReadCurves(value["automation"], device->curves, [&](const JSONValue& entry, ParamKey& key) {
-					const ParamSpec* spec = FindParam(*type, entry["param"].AsString());
-					if (spec)
-						key = spec->key;
-					return spec != nullptr;
+				ReadCurves(value["automation"], device->curves, [&](const JSONValue&, Curve& curve) {
+					const ParamSpec* spec = FindParam(*type, curve.name);
+					if (!spec)
+						return false;
+					curve.key = spec->key;
+					format::LimitValues(curve, spec);
+					return true;
 				});
 			} else {
-				ReadCurves(value["automation"], device->curves, [](const JSONValue& entry, ParamKey& key) {
-					key = ReadKey(entry["key"]);
-					return key != kUnresolvedParam;
+				ReadCurves(value["automation"], device->curves, [](const JSONValue& entry, Curve& curve) {
+					curve.key = ReadKey(entry["key"]);
+					format::LimitValues(curve, nullptr);
+					return curve.key != kUnresolvedParam;
 				});
 				ReadPlugin(plugin, device->extra.emplace<Plugin>());
 			}
@@ -300,7 +306,7 @@ namespace daw {
 				if (macro >= 0 && macro < kMacroCount)
 					rack.mappings.push_back({(u32)macro, ReadParam(entry), entry["minimum"].AsNumber(0.0), entry["maximum"].AsNumber(1.0)});
 			}
-			rack.chains.clear();
+			std::vector<Ref<Chain>> chains;
 			for (const JSONValue& entry : value["chains"].Items()) {
 				auto chain = std::make_shared<Chain>();
 				chain->id = Renew<ChainID>(entry["id"]);
@@ -309,8 +315,10 @@ namespace daw {
 				ReadMixer(entry, chain->mixer);
 				ReadMixerCurves(entry["automation"], chain->curves, false);
 				ReadDevices(entry["devices"], chain->devices);
-				rack.chains.push_back(chain);
+				chains.push_back(chain);
 			}
+			if (!chains.empty())
+				rack.chains = std::move(chains);
 		}
 
 		void ReadModulator(const JSONValue& value, Modulator& modulator) {
@@ -331,14 +339,14 @@ namespace daw {
 		void ReadView(const JSONValue& value) {
 			ProjectView& view = mOut.view;
 			view.pixelsPerBeat = std::clamp(value["pixelsPerBeat"].AsNumber(view.pixelsPerBeat), 1.0, 100000.0);
-			view.scrollBeat = std::max(value["scrollBeat"].AsNumber(), 0.0);
+			view.scrollBeat = format::LimitTime(value["scrollBeat"].AsNumber());
 			view.scrollY = std::max(value["scrollY"].AsNumber(), 0.0);
 			ReadGrid(value["grid"], view.grid);
-			view.selectionStart = std::max(value["selection"].At(0).AsNumber(), 0.0);
-			view.selectionEnd = std::max(value["selection"].At(1).AsNumber(), view.selectionStart);
+			view.selectionStart = format::LimitTime(value["selection"].At(0).AsNumber());
+			view.selectionEnd = std::max(format::LimitTime(value["selection"].At(1).AsNumber()), view.selectionStart);
 			view.loopEnabled = value["loopEnabled"].AsBool();
-			view.loopStart = std::max(value["loop"].At(0).AsNumber(0.0), 0.0);
-			view.loopEnd = std::max(value["loop"].At(1).AsNumber(4.0), view.loopStart);
+			view.loopStart = format::LimitTime(value["loop"].At(0).AsNumber(0.0));
+			view.loopEnd = std::max(format::LimitTime(value["loop"].At(1).AsNumber(4.0)), view.loopStart);
 		}
 
 		void Relink(Draft& draft) {

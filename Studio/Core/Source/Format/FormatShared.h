@@ -32,6 +32,9 @@ namespace daw::format {
 
 	inline constexpr u32 kFinestGrid = 128;
 
+	f64 LimitTime(f64 value);
+	void LimitValues(Curve& curve, const ParamSpec* spec);
+
 	Note CleanNote(Note note);
 	void SortTrack(Track& track);
 

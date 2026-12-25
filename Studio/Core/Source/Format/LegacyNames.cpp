@@ -1,6 +1,8 @@
 #include "Format/LegacyNames.h"
 
 #include "Devices/DeviceTypes.h"
+#include "Edit/DeviceEdits.h"
+#include "Format/FormatShared.h"
 
 #include <algorithm>
 #include <optional>
@@ -115,6 +117,7 @@ namespace daw {
 			}
 			auto bound = std::make_shared<Curve>(*curve);
 			bound->key = param->key;
+			format::LimitValues(*bound, edits::FindSpec(draft.Get(), *param));
 			resolved.push_back({param->owner, bound});
 		}
 		if (resolved.empty())

@@ -3,6 +3,7 @@
 #include "Base/Text.h"
 #include "Devices/DeviceParams.h"
 #include "Devices/DeviceTypes.h"
+#include "Edit/ClipEdits.h"
 #include "Format/FormatShared.h"
 #include "Format/LegacyNames.h"
 
@@ -91,15 +92,15 @@ namespace daw {
 				} else if (word == "LOOP_EN") {
 					view.loopEnabled = line.Switch();
 				} else if (word == "LOOP_START_BEAT") {
-					view.loopStart = std::max(line.Number(), 0.0);
+					view.loopStart = format::LimitTime(line.Number());
 				} else if (word == "LOOP_END_BEAT") {
-					view.loopEnd = std::max(line.Number(), 0.0);
+					view.loopEnd = format::LimitTime(line.Number());
 				} else if (word == "VIEW_PPB") {
 					view.pixelsPerBeat = std::clamp(line.Number(60.0), 1.0, 100000.0);
 				} else if (word == "VIEW_SEL_START") {
-					view.selectionStart = std::max(line.Number(), 0.0);
+					view.selectionStart = format::LimitTime(line.Number());
 				} else if (word == "VIEW_SEL_END") {
-					view.selectionEnd = std::max(line.Number(), 0.0);
+					view.selectionEnd = format::LimitTime(line.Number());
 				} else if (word == "VIEW_SCROLL_X") {
 					scrollX = std::max(line.Number(), 0.0);
 				} else if (word == "VIEW_SCROLL_Y") {
@@ -125,7 +126,7 @@ namespace daw {
 					project->master = master.track;
 				}
 			}
-			view.scrollBeat = scrollX / view.pixelsPerBeat;
+			view.scrollBeat = format::LimitTime(scrollX / view.pixelsPerBeat);
 			view.selectionEnd = std::max(view.selectionEnd, view.selectionStart);
 			view.loopEnd = std::max(view.loopEnd, view.loopStart);
 			// before BuildTree (positions refer to the saved order)
@@ -253,7 +254,7 @@ namespace daw {
 					continue;
 				CurvePoint point;
 				point.id = PointID::New();
-				point.beat = std::max(line.Number(), 0.0);
+				point.beat = format::LimitTime(line.Number());
 				point.value = line.Number();
 				point.tension = std::clamp((f32)line.Number(), -curves::kMaxTension, curves::kMaxTension);
 				curve->points.push_back(point);
@@ -319,11 +320,11 @@ namespace daw {
 				if (word == "CLIP_NAME")
 					clip->name = line.Name();
 				else if (word == "START")
-					clip->start = std::max(line.Number(), 0.0);
+					clip->start = format::LimitTime(line.Number());
 				else if (word == "DUR")
-					duration = line.Number(4.0);
+					duration = format::LimitTime(line.Number(4.0));
 				else if (word == "OFFSET")
-					offset = std::max(line.Number(), 0.0);
+					offset = format::LimitTime(line.Number());
 				else if (word == "ENABLED")
 					clip->enabled = line.Switch();
 				else if (word == "SEQ")
@@ -337,11 +338,11 @@ namespace daw {
 				else if (word == "WARP_MODE")
 					audio.warp.mode = (WarpMode)std::min(line.Whole(), (u32)WarpMode::ComplexPro);
 				else if (word == "SEG_BPM")
-					audio.warp.bpm = std::clamp(line.Number(120.0), 20.0, 999.0);
+					audio.warp.bpm = line.Number(120.0);
 				else if (word == "TRANSPOSE")
-					audio.semitones = std::clamp(line.Number(), -48.0, 48.0);
+					audio.semitones = line.Number();
 				else if (word == "TRANSPOSE_FINE")
-					audio.cents = std::clamp(line.Number(), -100.0, 100.0);
+					audio.cents = line.Number();
 				else if (word == "GRAIN_MS")
 					audio.warp.grainMs = (f32)line.Number(80.0);
 				else if (word == "FLUX")
@@ -358,9 +359,10 @@ namespace daw {
 				if (grid != GridSetting())
 					mOut.view.clipGrids[clip->id] = grid;
 			} else if (kind == "AUDIO") {
+				edits::KeepInRange(audio);
 				const f64 bpm = audio.warp.enabled ? audio.warp.bpm : mBPM;
 				const f64 secondsPerBeat = 60.0 / bpm * (audio.IsStretched() ? 1.0 : audio.GetPitchRatio());
-				audio.length = std::max(duration, 0.0) * secondsPerBeat;
+				audio.length = duration * secondsPerBeat;
 				audio.offset = offset * secondsPerBeat;
 				clip->content = std::move(audio);
 			} else {
@@ -373,7 +375,7 @@ namespace daw {
 			Note note;
 			note.pitch = (u8)std::min(line.Whole(60), 127u);
 			note.velocity = (u8)std::clamp(line.Whole(100), 1u, 127u);
-			note.start = std::max(line.Number(), 0.0);
+			note.start = line.Number();
 			note.duration = line.Number(1.0);
 			notes.push_back(format::CleanNote(note));
 		}

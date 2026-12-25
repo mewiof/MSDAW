@@ -400,7 +400,7 @@ namespace daw::edits {
 		}
 	}
 
-	static void KeepInRange(AudioClip& audio) {
+	void KeepInRange(AudioClip& audio) {
 		audio.warp.bpm = std::clamp(audio.warp.bpm, 20.0, 999.0);
 		audio.warp.envelope = std::clamp(audio.warp.envelope, 0.0f, 1.0f);
 		audio.warp.grainMs = std::clamp(audio.warp.grainMs, 20.0f, 300.0f);

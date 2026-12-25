@@ -10,7 +10,7 @@ Both project formats use `.msdaw`. Files starting with `{` are JSON projects, fi
 
 UTF-8 JSON with tabs, shortest round-trip form for numbers. Written to a temp file in the same folder (same name, last character `~`) -> renamed.
 
-Fields with a default value aren't written (except device values). Readers ignore unknown fields, clamp values to the valid range + report skipped things. Files with a higher version aren't opened.
+Fields with a default value aren't written (except device values). Readers ignore unknown fields, clamp values to the valid range (beats/seconds up to 1 million) + report skipped things. Files with a higher version aren't opened.
 
 ```json
 {
@@ -57,7 +57,7 @@ A missing sample is searched by name in the project's folder.
 Common: `id`, `name`, `enabled`, `view` (named numbers of the display), `automation`.
 
 - **Built-in:** `type` + `values` by parameter name. Never change type ids, parameter names or the order of choices
-- **`Rack`:** `rack` with `color`, `macroCount`, `macros` (`index`, `title`, `color`), `mappings` (`macro`, reference, `minimum`, `maximum`), `chains` (`id`, `name`, `color`, fader, `automation`, `devices`)
+- **`Rack`:** `rack` with `color`, `macroCount`, `macros` (`index`, `title`, `color`), `mappings` (`macro`, reference, `minimum`, `maximum`), `chains` (at least 1: `id`, `name`, `color`, fader, `automation`, `devices`)
 - **`Modulator`:** `seed` (random shape), `lanes` (2x `levels`, `heights`, `curves`, 16 steps each), `targets` (reference, `minimum`, `maximum`, `enabled`)
 - **`AutoSidechain`/plugins with a sidechain input:** `source` (track id), `sourceName`
 - **Plugin:** `plugin` with `format` (`VST2`, `VST3`), `path`, `class` (VST3, 32 hex digits in the byte order of Windows), `name`, `instrument`, `scaling` (`native`, `scaled`), `makesNotes` (notes of the plugin go to the next devices), `panel` (keys on the card), `values` (`[key, 0..1]`, edits newer than the state), `state`, `controllerState` (Base64), `program` (VST2: state = 1 program, not the bank)

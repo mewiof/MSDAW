@@ -36,9 +36,21 @@ namespace daw::format {
 		return std::filesystem::is_regular_file(sibling, error) ? sibling : original;
 	}
 
+	f64 LimitTime(f64 value) {
+		// damaged files have any number, 1 million beats are a week
+		return std::clamp(value, 0.0, 1e6);
+	}
+
+	void LimitValues(Curve& curve, const ParamSpec* spec) {
+		// plugin parameters have no spec (0..1)
+		for (CurvePoint& point : curve.points)
+			point.value = std::clamp(point.value, spec ? spec->minimum : 0.0, spec ? spec->maximum : 1.0);
+	}
+
 	Note CleanNote(Note note) {
 		note.id = NoteID::New();
-		note.duration = std::max(note.duration, edits::kMinNoteLength);
+		note.start = LimitTime(note.start);
+		note.duration = std::max(LimitTime(note.duration), edits::kMinNoteLength);
 		note.velocity = std::clamp<u8>(note.velocity, 1, 127);
 		note.pitch = std::min<u8>(note.pitch, 127);
 		return note;

@@ -54,11 +54,12 @@ namespace daw {
 	class Presence {
 	public:
 		bool GoesOn(const void* place, u64 clock) {
-			const bool goesOn = mPlace == place && mClock + kBlockFrames == clock;
+			const bool goesOn = mPlace == place && RanBefore(clock);
 			mPlace = place;
 			mClock = clock;
 			return goesOn;
 		}
+		bool RanBefore(u64 clock) const { return mClock + kBlockFrames == clock; }
 	private:
 		const void* mPlace = nullptr;
 		u64 mClock = 0;
@@ -67,9 +68,7 @@ namespace daw {
 	struct FaderRuntime {
 		dsp::Ramp left;
 		dsp::Ramp right;
-		bool primed = false;
 		dsp::Ramp gate;
-		bool gated = false;
 	};
 
 	class AppliedValues {
@@ -94,8 +93,9 @@ namespace daw {
 		AppliedValues applied;
 		u32 revision = 0;
 		u64 compared = 0;
+		u64 serial = 0;
 		dsp::Ramp active;
-		bool primed = false;
+		u64 since = 0;
 		Presence lines;
 		Presence running;
 		u64 nextNote = 0;
@@ -112,6 +112,7 @@ namespace daw {
 
 	struct ChainRuntime {
 		f32 audio[2][kBlockFrames] = {};
+		u64 serial = 0;
 		FaderRuntime fader;
 		Presence running;
 		PeakMeter meter;
@@ -146,6 +147,7 @@ namespace daw {
 
 	struct TrackRuntime {
 		TrackNode* node = nullptr;
+		u64 serial = 0;
 		f32 audio[2][kBlockFrames] = {};
 		f32 detector[2][kBlockFrames] = {};
 		u64 detectorClock[2] = {~0ull, ~0ull};
@@ -156,7 +158,6 @@ namespace daw {
 		FaderRuntime fader;
 		bool asleep = true;
 		bool woke = false;
-		Presence running;
 		bool silent = true;
 
 		static constexpr u32 kTailFrames = 192;

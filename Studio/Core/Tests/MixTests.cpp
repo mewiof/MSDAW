@@ -7,6 +7,14 @@ namespace daw::test {
 		struct Desk : Stage {
 			using Stage::Stage;
 
+			std::vector<f32> heard;
+
+			void Hear(usize frames) {
+				Update();
+				const Stereo out = Render(frames);
+				heard.insert(heard.end(), out.left.begin(), out.left.end());
+			}
+
 			TrackID AddSource(const std::string& name, f64 level) {
 				const TrackID track = song.AddTrack(name);
 				const std::string path = "C:/" + name + ".wav";
@@ -161,6 +169,76 @@ namespace daw::test {
 		for (usize i = 1; i < out.GetFrames(); ++i)
 			ASSERT_LT(std::abs(out.left[i] - out.left[i - 1]), 0.003f) << i;
 		EXPECT_EQ(out.left.back(), 0.5f);
+	}
+
+	TEST(Mix, UnmutedTrackFadesInBehindLatency) {
+		for (const bool own : {false, true}) {
+			Desk stage;
+			const TrackID track = stage.AddSource("A", 0.5);
+			stage.AddPlugin(own ? track : stage.AddSource("Late", 0.0), "Gain", 2048);
+			stage.SetMute(track, true);
+			stage.Update();
+			stage.Play();
+			stage.Render(4096);
+			stage.SetMute(track, false);
+			stage.Hear(4096);
+			EXPECT_LT(GetSteepest(stage.heard), 0.003) << own;
+			EXPECT_EQ(stage.heard.back(), 0.5f) << own;
+		}
+	}
+
+	TEST(Mix, UnmutedGroupFadesInBehindLatency) {
+		Desk stage;
+		const TrackID kick = stage.AddSource("Kick", 0.5);
+		const TrackID group = stage.song.Apply([&](Draft& draft) { return edits::GroupTracks(draft, {kick}); });
+		stage.AddPlugin(group, "Gain", 2048);
+		const TrackID bass = stage.AddSource("Bass", 0.0);
+		stage.Listen(stage.song.AddDevice(bass, "AutoSidechain"), kick);
+		stage.SetMute(group, true);
+		stage.Update();
+		stage.Play();
+		stage.Render(4096);
+		stage.SetMute(group, false);
+		stage.Hear(4096);
+		EXPECT_LT(GetSteepest(stage.heard), 0.003);
+		EXPECT_EQ(stage.heard.back(), 0.5f);
+	}
+
+	TEST(Mix, NewTrackFadesIn) {
+		Desk stage;
+		stage.AddSource("A", 0.25);
+		stage.Update();
+		stage.Play();
+		stage.Hear(1024);
+		stage.AddSource("B", 0.5);
+		stage.Hear(1024);
+		EXPECT_LT(GetSteepest(stage.heard), 0.003);
+		EXPECT_EQ(stage.heard.back(), 0.75f);
+	}
+
+	TEST(Mix, DeletedTrackFadesOut) {
+		Desk stage;
+		stage.AddSource("A", 0.25);
+		const TrackID track = stage.AddSource("B", 0.5);
+		stage.Update();
+		stage.Play();
+		stage.Hear(1024);
+		stage.song.Apply([&](Draft& draft) { edits::RemoveTracks(draft, {track}); });
+		stage.Hear(1024);
+		EXPECT_LT(GetSteepest(stage.heard), 0.003);
+		EXPECT_EQ(stage.heard.back(), 0.25f);
+	}
+
+	TEST(Mix, MutedMasterIsSilent) {
+		Desk stage;
+		stage.AddSource("A", 0.5);
+		stage.Update();
+		stage.Play();
+		stage.Hear(1024);
+		stage.SetMute(stage.song.project->master->id, true);
+		stage.Hear(1024);
+		EXPECT_LT(GetSteepest(stage.heard), 0.005);
+		EXPECT_EQ(GetPeak(stage.heard, 1024 + 256), 0.0);
 	}
 
 	TEST(Mix, UnmutedTrackJoinsNotes) {
@@ -386,6 +464,31 @@ namespace daw::test {
 		EXPECT_EQ(stage.Render(2048).left.back(), 0.125f);
 	}
 
+	TEST(Mix, DeviceSwitchesDontClick) {
+		for (const u32 latency : {0u, 100u, 3000u}) {
+			Desk stage;
+			const TrackID track = stage.AddSource("A", 0.5);
+			stage.AddSource("Other", 0.125);
+			stage.Update();
+			stage.Play();
+			stage.Hear(1024);
+			const DeviceID gain = stage.AddPlugin(track, "Gain", latency);
+			stage.SetParam(gain, 0, 0.5);
+			stage.Hear(8192);
+			EXPECT_EQ(stage.heard.back(), 0.375f) << "inserted, latency " << latency;
+			for (const bool on : {false, true}) {
+				stage.song.Apply([&](Draft& draft) { edits::SetDevicesEnabled(draft, {gain}, on); });
+				stage.Hear(8192);
+				EXPECT_EQ(stage.heard.back(), on ? 0.375f : 0.625f) << "latency " << latency;
+			}
+			stage.song.Apply([&](Draft& draft) { edits::RemoveDevices(draft, {gain}); });
+			stage.Hear(8192);
+			EXPECT_EQ(stage.heard.back(), 0.625f) << "deleted, latency " << latency;
+			EXPECT_LT(GetSteepest(stage.heard), 0.003) << "latency " << latency;
+			EXPECT_GE(*std::min_element(stage.heard.begin(), stage.heard.end()), 0.3749f) << "latency " << latency;
+		}
+	}
+
 	TEST(Mix, MissingPluginPassesAudio) {
 		Desk stage;
 		const TrackID track = stage.AddSource("A", 0.25);
@@ -502,6 +605,57 @@ namespace daw::test {
 		stage.Update();
 		EXPECT_EQ(stage.Render(1024).left.back(), 0.0f);
 		EXPECT_EQ(stage.Get(synth).GetHeldCount(), 0u);
+	}
+
+	TEST(Mix, ChainSwitchesDontClick) {
+		Desk stage;
+		const TrackID track = stage.AddSource("A", 0.25);
+		const auto [rack, chains] = stage.AddRack(track, 3);
+		stage.AddPlugin(chains[1], "Gain", 3000);
+		stage.song.Apply([&](Draft& draft) { draft.EditChain(chains[2])->mixer.mute = true; });
+		stage.Update();
+		stage.Play();
+		stage.Render(8192);
+		stage.Hear(1024);
+		EXPECT_EQ(stage.heard.back(), 0.5f);
+		stage.song.Apply([&](Draft& draft) { draft.EditChain(chains[2])->mixer.mute = false; });
+		stage.Hear(8192);
+		EXPECT_EQ(stage.heard.back(), 0.75f);
+		stage.song.Apply([&](Draft& draft) { edits::RemoveChain(draft, chains[2]); });
+		stage.Hear(1024);
+		EXPECT_EQ(stage.heard.back(), 0.5f);
+		EXPECT_LT(GetSteepest(stage.heard), 0.003);
+	}
+
+	TEST(Mix, GroupingDoesntChangeSamples) {
+		const auto play = [](bool edit) {
+			Desk stage;
+			std::mt19937 random(3);
+			stage.SetSample(MakeSignal(480000, [&](usize) { return (random() % 1000) / 2000.0 - 0.25; }));
+			const TrackID a = stage.song.AddTrack("A");
+			const TrackID b = stage.song.AddTrack("B");
+			stage.AddClip(a, "C:/test.wav");
+			stage.AddClip(b, "C:/test.wav");
+			const DeviceID gain = stage.AddPlugin(a, "Gain");
+			stage.SetParam(gain, 0, 0.5);
+			stage.Update();
+			stage.Play();
+			TrackID group;
+			DeviceID rack;
+			for (u32 step = 0; step < 5; ++step) {
+				if (edit && step == 1)
+					group = stage.song.Apply([&](Draft& draft) { return edits::GroupTracks(draft, {a, b}); });
+				if (edit && step == 2)
+					rack = stage.song.Apply([&](Draft& draft) { return edits::GroupDevices(draft, {gain}); });
+				if (edit && step == 3)
+					stage.song.Apply([&](Draft& draft) { edits::UngroupRack(draft, rack); });
+				if (edit && step == 4)
+					stage.song.Apply([&](Draft& draft) { edits::UngroupTrack(draft, group); });
+				stage.Hear(1024);
+			}
+			return stage.heard;
+		};
+		EXPECT_EQ(play(false), play(true));
 	}
 
 	TEST(Mix, BurstsUseMoreThreads) {

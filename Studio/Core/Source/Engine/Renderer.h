@@ -79,6 +79,7 @@ namespace daw {
 		void Reset();
 		void Rest();
 		void TakePlan();
+		bool FadeOutMissing(const RenderPlan& next);
 		void Adopt(RenderPlan* plan);
 		void TakeCommands();
 		void SetPosition(f64 beat);
@@ -97,20 +98,18 @@ namespace daw {
 		void ShareTracks();
 		void Work();
 		void RenderTrack(u32 index);
-		void RunDevices(std::vector<DeviceNode>& nodes, u32 track, f32* left, f32* right);
-		void RunDevice(DeviceNode& node, u32 track, f32* left, f32* right);
+		void RunDevices(std::vector<DeviceNode>& nodes, u32 track, f32* left, f32* right, bool starts);
+		void RunDevice(DeviceNode& node, u32 track, f32* left, f32* right, bool starts);
 		void RunProcessor(DeviceNode& node, u32 track, f32* left, f32* right);
 		void ResetProcessor(DeviceNode& node) const;
 		void CollectNotes(DeviceNode& node);
 		void CollectEvents(DeviceNode& node);
-		void RunRack(RackNode& rack, u32 track, f32* left, f32* right);
-		void RunFader(const FaderNode& node, FaderRuntime& fader, f32* left, f32* right) const;
-		static void RunGate(FaderRuntime& fader, bool open, f32* left, f32* right);
+		void RunRack(RackNode& rack, u32 track, f32* left, f32* right, bool starts);
+		void RunFader(const FaderNode& node, FaderRuntime& fader, f32* left, f32* right, bool starts) const;
+		static void RunGate(FaderRuntime& fader, bool open, f32* left, f32* right, bool starts);
 		f64 GetControl(i32 slot, f64 stored, u32 tick, u32 position) const;
-		static void ResetLines(DeviceNode& node);
 		static void ResetDevices(std::vector<DeviceNode>& nodes);
-		static void ForgetFader(FaderRuntime& fader);
-		static void ForgetDevices(std::vector<DeviceNode>& nodes);
+		static void ForgetValues(std::vector<DeviceNode>& nodes);
 		PlayState MakePlayState(const TimelineEntry& entry, u64 clock, bool jumped) const;
 		u64 GetTick() const { return mClock / kControlFrames; }
 
@@ -125,6 +124,7 @@ namespace daw {
 		std::atomic<u32> mFaults{0};
 
 		RenderPlan* mPlan = nullptr;
+		RenderPlan* mNext = nullptr;
 		u32 mGeneration = 0;
 		Jump mUnsent;
 		bool mHasUnsent = false;

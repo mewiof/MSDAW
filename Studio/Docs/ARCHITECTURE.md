@@ -79,7 +79,7 @@ List of labeled versions (max 200). A drag replaces the current version until it
 
 `PlanCompiler` turns a document version into a `RenderPlan` (nodes in dependency order, notes/clips in frames, latencies, delays, control steps). Cached per node (editing 1 clip recompiles 1 lane).
 
-Processors/delay lines/meters/voices are runtime objects used by all plans. A new plan is published with an atomic exchange -> picked up at the next block -> the old one goes back through a lock-free queue -> freed on the main thread.
+Processors/delay lines/meters/voices are runtime objects used by all plans. A new plan is published with an atomic exchange -> picked up at the next block -> the old one goes back through a lock-free queue -> freed on the main thread. If the new plan lacks something that plays (deleted track/device/chain), the old one renders 1 more block first + fades it out. Commands + live MIDI wait for that block.
 
 ### 4.2 Block
 
@@ -113,7 +113,8 @@ Paths that meet (group/master inputs, rack chains, sidechains) are aligned to th
 
 - A sidechain loop can't be aligned (uses the previous block of the source)
 - Bypass preserves latency
-- Mute/solo are applied after the delay line (instant unmute). A muted track sleeps after its tail
+- Mute/solo are applied after the delay line. A muted track sleeps after its tail. Waking/new tracks + chains fade in before their devices (behind the latency the fade would be over before the 1st sound)
+- A device that starts runs for its latency first, the dry signal plays until then. New delay lines pass audio until they're filled
 
 ### 4.6 Threads
 

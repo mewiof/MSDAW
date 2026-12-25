@@ -5,6 +5,7 @@
 #include <immintrin.h>
 
 #include <algorithm>
+#include <span>
 #include <utility>
 
 namespace daw {
@@ -21,6 +22,7 @@ namespace daw {
 
 	Renderer::~Renderer() {
 		delete mPending.exchange(nullptr);
+		delete mNext;
 		delete mPlan;
 		Collect();
 	}
@@ -36,10 +38,88 @@ namespace daw {
 	}
 
 	void Renderer::TakePlan() {
+		if (mNext) {
+			Adopt(std::exchange(mNext, nullptr));
+			return;
+		}
 		if (!mPending.load(std::memory_order_relaxed) || mRetired.IsFull())
 			return;
-		if (RenderPlan* plan = mPending.exchange(nullptr, std::memory_order_acquire))
+		RenderPlan* plan = mPending.exchange(nullptr, std::memory_order_acquire);
+		if (plan && mPlan && mPlan->sampleRate == plan->sampleRate && FadeOutMissing(*plan))
+			mNext = plan;
+		else if (plan)
 			Adopt(plan);
+	}
+
+	static void Mark(const std::vector<DeviceNode>& nodes, u64 serial) {
+		for (const DeviceNode& node : nodes) {
+			node.runtime->serial = serial;
+			if (!node.rack)
+				continue;
+			for (const ChainNode& chain : node.rack->chains) {
+				chain.runtime->serial = serial;
+				Mark(chain.devices, serial);
+			}
+		}
+	}
+
+	static bool IsMarked(std::span<const DeviceNode> nodes, u64 serial) {
+		return std::any_of(nodes.begin(), nodes.end(), [&](const DeviceNode& node) {
+			if (node.runtime->serial == serial || !node.rack)
+				return node.runtime->serial == serial;
+			return std::any_of(node.rack->chains.begin(), node.rack->chains.end(), [&](const ChainNode& chain) { return IsMarked(chain.devices, serial); });
+		});
+	}
+
+	static bool FadeOutUnmarked(std::vector<DeviceNode>& nodes, u64 serial) {
+		bool fades = false;
+		for (DeviceNode& node : nodes) {
+			if (!IsMarked({&node, 1}, serial)) {
+				node.on = false;
+				node.input.frames = 0;
+				node.dry.frames = 0;
+				fades = true;
+				continue;
+			}
+			if (!node.rack)
+				continue;
+			for (ChainNode& chain : node.rack->chains) {
+				if (chain.runtime->serial == serial || IsMarked(chain.devices, serial)) {
+					fades |= FadeOutUnmarked(chain.devices, serial);
+				} else {
+					chain.fader.open = false;
+					fades = true;
+				}
+			}
+		}
+		return fades;
+	}
+
+	bool Renderer::FadeOutMissing(const RenderPlan& next) {
+		for (const TrackNode& node : next.tracks) {
+			node.runtime->serial = next.serial;
+			Mark(node.devices, next.serial);
+		}
+		const auto stays = [&](u32 index) { return mPlan->tracks[index].runtime->serial == next.serial; };
+		bool fades = false;
+		for (u32 i = 0; i < mPlan->tracks.size(); ++i) {
+			TrackNode& node = mPlan->tracks[i];
+			if (node.runtime->asleep)
+				continue;
+			if (!stays(i)) {
+				fades = true;
+				if (std::none_of(node.inputs.begin(), node.inputs.end(), stays)) {
+					node.fader.open = false;
+					continue;
+				}
+				// an ungrouped group, its tracks play on without it
+				node.fader = {};
+				node.output.frames = 0;
+				node.runtime->serial = next.serial;
+			}
+			fades |= FadeOutUnmarked(node.devices, next.serial);
+		}
+		return fades;
 	}
 
 	void Renderer::Adopt(RenderPlan* plan) {
@@ -62,8 +142,10 @@ namespace daw {
 				track.notes.Clear();
 				track.stream.Forget();
 				track.soundingCount = 0;
-				track.asleep = true;
-				track.fader.gate.Snap(0.0f);
+				// tracks that play go on in a new group
+				track.asleep = std::none_of(node.inputs.begin(), node.inputs.end(), [&](u32 input) { return !plan->tracks[input].runtime->asleep; });
+				for (dsp::Ramp* ramp : {&track.fader.left, &track.fader.right, &track.fader.gate})
+					ramp->Snap(1.0f);
 				continue;
 			}
 			if (!mWasPlaying || track.asleep)
@@ -155,13 +237,19 @@ namespace daw {
 			return;
 		}
 		SwitchTracks();
-		TakeCommands();
+		if (!mNext)
+			TakeCommands();
 		Sequence();
 		RunControls();
 		RunTracks();
 		const TrackRuntime& output = *mPlan->tracks[mPlan->output].runtime;
-		std::copy_n(output.audio[0], kBlockFrames, left);
-		std::copy_n(output.audio[1], kBlockFrames, right);
+		for (u32 channel = 0; channel < 2; ++channel) {
+			f32* const out = channel == 0 ? left : right;
+			if (output.silent)
+				std::fill_n(out, kBlockFrames, 0.0f);
+			else
+				std::copy_n(output.audio[channel], kBlockFrames, out);
+		}
 		if (mPlan->metronome)
 			mMetronome.Render(*mPlan, mTimeline, mClock, left, right);
 		mClock += kBlockFrames;
@@ -190,6 +278,7 @@ namespace daw {
 
 	void Renderer::Rest() {
 		delete mPending.exchange(nullptr);
+		delete std::exchange(mNext, nullptr);
 		RenderCommand command;
 		while (mCommands.Pop(command)) {}
 		MIDIEvent event;
@@ -221,13 +310,12 @@ namespace daw {
 		for (TrackNode& node : mPlan->tracks) {
 			TrackRuntime& track = *node.runtime;
 			track.asleep = true;
-			ForgetFader(track.fader);
 			std::fill(std::begin(track.detectorClock), std::end(track.detectorClock), ~0ull);
 			if (node.stretch) {
 				for (StretchRuntime::Voice& voice : node.stretch->voices)
 					voice.run = {};
 			}
-			ForgetDevices(node.devices);
+			ForgetValues(node.devices);
 		}
 		for (ModulatorNode& node : mPlan->modulators) {
 			node.runtime->voice.Reset();
@@ -237,35 +325,29 @@ namespace daw {
 			slot.runtime->lastTick = 0;
 	}
 
-	void Renderer::ForgetFader(FaderRuntime& fader) {
-		fader.primed = false;
-		fader.gated = false;
-	}
-
-	void Renderer::ForgetDevices(std::vector<DeviceNode>& nodes) {
+	void Renderer::ForgetValues(std::vector<DeviceNode>& nodes) {
 		for (DeviceNode& node : nodes) {
-			node.runtime->primed = false;
 			node.runtime->compared = 0;
 			node.runtime->applied.Forget();
 			if (!node.rack)
 				continue;
-			for (ChainNode& chain : node.rack->chains) {
-				ForgetFader(chain.runtime->fader);
-				ForgetDevices(chain.devices);
-			}
+			for (ChainNode& chain : node.rack->chains)
+				ForgetValues(chain.devices);
 		}
 	}
 
-	void Renderer::ResetLines(DeviceNode& node) {
+	static void RestartLines(DeviceNode& node, bool fromSilence) {
 		for (const Alignment* alignment : {&node.input, &node.detector, &node.dry}) {
-			if (alignment->line)
+			if (alignment->line && fromSilence)
 				alignment->line->Reset();
+			else if (alignment->line)
+				alignment->line->Forget();
 		}
 	}
 
 	void Renderer::ResetDevices(std::vector<DeviceNode>& nodes) {
 		for (DeviceNode& node : nodes) {
-			ResetLines(node);
+			RestartLines(node, true);
 			if (node.runtime->processor)
 				node.runtime->processor->Reset();
 			node.runtime->nextNote = node.notes->GetEnd();
@@ -484,6 +566,15 @@ namespace daw {
 		return peak[0] > 0.0f || peak[1] > 0.0f;
 	}
 
+	// before the devices, behind their latency the fade would be over before the first sound
+	static void FadeIn(f32* left, f32* right) {
+		for (u32 i = 0; i < kSwitchFrames; ++i) {
+			const f32 level = (f32)(i + 1) / (f32)kSwitchFrames;
+			left[i] *= level;
+			right[i] *= level;
+		}
+	}
+
 	void Renderer::RenderTrack(u32 index) {
 		TrackNode& node = mPlan->tracks[index];
 		TrackRuntime& track = *node.runtime;
@@ -491,7 +582,7 @@ namespace daw {
 			track.silent = true;
 			return;
 		}
-		if (!track.running.GoesOn(&track, mClock) && node.output.line)
+		if (track.woke && node.output.line)
 			node.output.line->Reset();
 		f32* left = track.audio[0];
 		f32* right = track.audio[1];
@@ -516,9 +607,11 @@ namespace daw {
 				clip_player::Play(node, stretch.from, stretch.frames, left + stretch.at, right + stretch.at);
 			clip_player::PlayTail(track, stretch.frames, left + stretch.at, right + stretch.at);
 		}
+		if (track.woke && !mStretches[0].turned)
+			FadeIn(left, right);
 
-		RunDevices(node.devices, index, left, right);
-		RunFader(node.fader, track.fader, left, right);
+		RunDevices(node.devices, index, left, right, track.woke);
+		RunFader(node.fader, track.fader, left, right, track.woke);
 		if (node.detected) {
 			const u32 half = (mClock / kBlockFrames) & 1;
 			for (u32 i = 0; i < kBlockFrames; ++i)
@@ -527,11 +620,11 @@ namespace daw {
 		}
 		if (node.output.line)
 			node.output.line->Process(left, right, kBlockFrames, node.output.frames);
-		RunGate(track.fader, node.fader.open && node.renders, left, right);
+		RunGate(track.fader, node.fader.open && node.renders, left, right, track.woke);
 		track.silent = !Measure(track.meter, left, right);
 	}
 
-	void Renderer::RunFader(const FaderNode& node, FaderRuntime& fader, f32* left, f32* right) const {
+	void Renderer::RunFader(const FaderNode& node, FaderRuntime& fader, f32* left, f32* right, bool starts) const {
 		const bool driven = node.volumeSlot >= 0 || node.panSlot >= 0;
 		const u32 step = driven ? kControlFrames : kBlockFrames;
 		for (u32 at = 0; at < kBlockFrames; at += step) {
@@ -543,10 +636,10 @@ namespace daw {
 			f32* const audio[2] = {left + at, right + at};
 			for (u32 channel = 0; channel < 2; ++channel) {
 				dsp::Ramp& ramp = *ramps[channel];
-				if (fader.primed)
-					ramp.Aim(wanted[channel], step);
-				else
+				if (starts && at == 0)
 					ramp.Snap(wanted[channel]);
+				else
+					ramp.Aim(wanted[channel], step);
 				if (ramp.IsMoving()) {
 					for (u32 i = 0; i < step; ++i)
 						audio[channel][i] *= ramp.Next();
@@ -555,17 +648,15 @@ namespace daw {
 						audio[channel][i] *= ramp.GetTarget();
 				}
 			}
-			fader.primed = true;
 		}
 	}
 
-	void Renderer::RunGate(FaderRuntime& fader, bool open, f32* left, f32* right) {
+	void Renderer::RunGate(FaderRuntime& fader, bool open, f32* left, f32* right, bool starts) {
 		const f32 target = open ? 1.0f : 0.0f;
-		if (fader.gated)
-			fader.gate.Aim(target, kSwitchFrames);
-		else
+		if (starts)
 			fader.gate.Snap(target);
-		fader.gated = true;
+		else
+			fader.gate.Aim(target, kSwitchFrames);
 		if (!fader.gate.IsMoving() && target == 1.0f)
 			return;
 		for (u32 i = 0; i < kBlockFrames; ++i) {
@@ -575,37 +666,48 @@ namespace daw {
 		}
 	}
 
-	void Renderer::RunDevices(std::vector<DeviceNode>& nodes, u32 track, f32* left, f32* right) {
+	void Renderer::RunDevices(std::vector<DeviceNode>& nodes, u32 track, f32* left, f32* right, bool starts) {
 		for (DeviceNode& node : nodes)
-			RunDevice(node, track, left, right);
+			RunDevice(node, track, left, right, starts);
 	}
 
-	void Renderer::RunDevice(DeviceNode& node, u32 track, f32* left, f32* right) {
+	static bool RanBefore(const std::vector<DeviceNode>& nodes, u64 clock) {
+		return std::any_of(nodes.begin(), nodes.end(), [&](const DeviceNode& node) { return node.runtime->lines.RanBefore(clock); });
+	}
+
+	// starts: nothing was heard here before this block, there's nothing to fade from
+	void Renderer::RunDevice(DeviceNode& node, u32 track, f32* left, f32* right, bool starts) {
 		DeviceRuntime& device = *node.runtime;
-		if (!device.lines.GoesOn(mPlan->tracks[track].runtime.get(), mClock))
-			ResetLines(node);
+		const bool joins = !device.lines.GoesOn(mPlan->tracks[track].runtime.get(), mClock);
+		if (joins)
+			RestartLines(node, starts);
 		if (node.input.line)
 			node.input.line->Process(left, right, kBlockFrames, node.input.frames);
 		if (!device.processor && !node.rack)
 			return;
 
-		const bool on = node.device->enabled;
-		if (device.primed)
-			device.active.Aim(on ? 1.0f : 0.0f, kSwitchFrames);
-		else
-			device.active.Snap(on ? 1.0f : 0.0f);
-		device.primed = true;
+		// devices that just moved into a new rack go on
+		starts |= joins && node.rack && std::any_of(node.rack->chains.begin(), node.rack->chains.end(), [&](const ChainNode& chain) { return RanBefore(chain.devices, mClock); });
+		if (starts || joins) {
+			device.active.Snap(starts && node.on ? 1.0f : 0.0f);
+			device.since = starts ? mClock - node.latency : mClock;
+		}
+		// a processor only has sound after its latency
+		device.active.Aim(node.on && mClock - device.since >= node.latency ? 1.0f : 0.0f, kSwitchFrames);
 		const bool fades = device.active.IsMoving();
+		const bool dries = !fades && device.active.GetTarget() == 0.0f;
 		f32 dry[2][kBlockFrames];
-		if (node.dry.line || fades || !on) {
+		if (node.dry.line || fades || dries) {
 			std::copy_n(left, kBlockFrames, dry[0]);
 			std::copy_n(right, kBlockFrames, dry[1]);
 			if (node.dry.line)
 				node.dry.line->Process(dry[0], dry[1], kBlockFrames, node.dry.frames);
 		}
-		if (node.rack && (on || fades))
-			RunRack(*node.rack, track, left, right);
-		else if (on || fades)
+		if (!node.on && !fades)
+			device.since = mClock + kBlockFrames;
+		else if (node.rack)
+			RunRack(*node.rack, track, left, right, starts || device.since == mClock);
+		else
 			RunProcessor(node, track, left, right);
 		if (fades) {
 			for (u32 i = 0; i < kBlockFrames; ++i) {
@@ -613,7 +715,7 @@ namespace daw {
 				left[i] = dry[0][i] + (left[i] - dry[0][i]) * level;
 				right[i] = dry[1][i] + (right[i] - dry[1][i]) * level;
 			}
-		} else if (!on) {
+		} else if (dries) {
 			std::copy_n(dry[0], kBlockFrames, left);
 			std::copy_n(dry[1], kBlockFrames, right);
 		}
@@ -731,7 +833,7 @@ namespace daw {
 		mFaults.fetch_add(1, std::memory_order_relaxed);
 	}
 
-	void Renderer::RunRack(RackNode& rack, u32 track, f32* left, f32* right) {
+	void Renderer::RunRack(RackNode& rack, u32 track, f32* left, f32* right, bool starts) {
 		if (rack.chains.empty())
 			return;
 		f32 input[2][kBlockFrames];
@@ -742,20 +844,22 @@ namespace daw {
 		for (ChainNode& node : rack.chains) {
 			ChainRuntime& chain = *node.runtime;
 			const bool open = node.fader.open;
-			if (!open && (!chain.fader.gated || (!chain.fader.gate.IsMoving() && chain.fader.gate.GetValue() == 0.0f))) {
-				chain.fader.gated = true;
+			if (!open && (starts || (!chain.fader.gate.IsMoving() && chain.fader.gate.GetValue() == 0.0f))) {
 				chain.fader.gate.Snap(0.0f);
 				continue;
 			}
-			if (!chain.running.GoesOn(&chain, mClock) && node.output.line)
+			const bool joins = !chain.running.GoesOn(&chain, mClock);
+			if (joins && node.output.line)
 				node.output.line->Reset();
 			std::copy_n(input[0], kBlockFrames, chain.audio[0]);
 			std::copy_n(input[1], kBlockFrames, chain.audio[1]);
-			RunDevices(node.devices, track, chain.audio[0], chain.audio[1]);
-			RunFader(node.fader, chain.fader, chain.audio[0], chain.audio[1]);
+			if (joins && !starts)
+				FadeIn(chain.audio[0], chain.audio[1]);
+			RunDevices(node.devices, track, chain.audio[0], chain.audio[1], joins);
+			RunFader(node.fader, chain.fader, chain.audio[0], chain.audio[1], joins);
 			if (node.output.line)
 				node.output.line->Process(chain.audio[0], chain.audio[1], kBlockFrames, node.output.frames);
-			RunGate(chain.fader, open, chain.audio[0], chain.audio[1]);
+			RunGate(chain.fader, open, chain.audio[0], chain.audio[1], joins);
 			Measure(chain.meter, chain.audio[0], chain.audio[1]);
 			for (u32 i = 0; i < kBlockFrames; ++i) {
 				left[i] += chain.audio[0][i];

@@ -453,6 +453,7 @@ namespace daw {
 			DeviceNode& node = nodes.emplace_back();
 			node.device = device.get();
 			node.runtime = entry.runtime;
+			node.on = device->enabled;
 			const Sidechain* sidechain = device->GetSidechain();
 			const auto source = sidechain ? mIndices.find(sidechain->source) : mIndices.end();
 			if (source != mIndices.end()) {

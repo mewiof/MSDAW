@@ -25,10 +25,11 @@ namespace daw::dsp {
 		if (!mPrevious->mTookOver.load(std::memory_order_relaxed))
 			mPrevious->TakeOver();
 		const DelayLine& old = *mPrevious;
+		mFilled = std::min(old.mFilled, mMaximum);
 		for (u32 channel = 0; channel < 2; ++channel) {
 			if (mData[channel].empty() || old.mData[channel].empty())
 				continue;
-			for (u32 back = 1; back <= std::min(old.mMaximum, mMaximum); ++back)
+			for (u32 back = 1; back <= mFilled; ++back)
 				mData[channel][(mWrite - back) & mMask] = old.mData[channel][(old.mWrite - back) & old.mMask];
 		}
 		mDelay = std::min(old.mDelay, mMaximum);
@@ -44,6 +45,8 @@ namespace daw::dsp {
 		if (!mPrimed)
 			mDelay = delay;
 		mPrimed = true;
+		if (delay > mFilled)
+			delay = mDelay;
 		f32* const audio[2] = {left, right};
 		for (u32 channel = 0; channel < 2; ++channel) {
 			std::vector<f32>& data = mData[channel];
@@ -64,12 +67,21 @@ namespace daw::dsp {
 		}
 		mDelay = delay;
 		mWrite += frames;
+		mFilled = std::min(mFilled + frames, mMaximum);
 	}
 
 	void DelayLine::Reset() {
 		for (std::vector<f32>& data : mData)
 			std::fill(data.begin(), data.end(), 0.0f);
+		mFilled = mMaximum;
 		mPrimed = false;
+		mTookOver.store(true, std::memory_order_release);
+	}
+
+	void DelayLine::Forget() {
+		mFilled = 0;
+		mDelay = 0;
+		mPrimed = true;
 		mTookOver.store(true, std::memory_order_release);
 	}
 }

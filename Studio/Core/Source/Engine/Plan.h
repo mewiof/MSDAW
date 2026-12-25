@@ -67,6 +67,7 @@ namespace daw {
 		const Device* device = nullptr;
 		std::shared_ptr<DeviceRuntime> runtime;
 		std::unique_ptr<RackNode> rack;
+		bool on = true;
 
 		u32 position = 0;
 		u32 latency = 0;

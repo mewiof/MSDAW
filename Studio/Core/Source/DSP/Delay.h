@@ -15,6 +15,7 @@ namespace daw::dsp {
 
 		void Process(f32* left, f32* right, u32 frames, u32 delay);
 		void Reset();
+		void Forget();
 
 		u32 GetMaximumDelay() const { return mMaximum; }
 	private:
@@ -24,8 +25,9 @@ namespace daw::dsp {
 		u32 mMask;
 		std::vector<f32> mData[2];
 		u32 mWrite = 0;
+		u32 mFilled = 0;
 		u32 mDelay = 0;
-		bool mPrimed = false;
+		bool mPrimed = true;
 		std::shared_ptr<DelayLine> mPrevious;
 		std::atomic<bool> mTookOver{false};
 	};

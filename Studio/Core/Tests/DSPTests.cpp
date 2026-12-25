@@ -33,6 +33,7 @@ namespace daw::test {
 
 	TEST(DSP, DelayLineLength) {
 		dsp::DelayLine line(2, 1000);
+		line.Reset();
 		f32 next = 1.0f;
 		RunDelay(line, 300, 256, next);
 		const std::vector<f32> late = RunDelay(line, 300, 256, next);
@@ -56,6 +57,24 @@ namespace daw::test {
 		const std::vector<f32> fading = RunDelay(*third, 200, 256, next);
 		EXPECT_NEAR(fading[0], 1537.0f - 100.0f, 1.0f);
 		EXPECT_EQ(fading[255], 1792.0f - 200.0f);
+	}
+
+	TEST(DSP, NewDelayLinePassesAudioUntilFilled) {
+		dsp::DelayLine line(2, 1000);
+		f32 next = 1.0f;
+		std::vector<f32> all;
+		for (u32 i = 0; i < 4; ++i) {
+			const std::vector<f32> block = RunDelay(line, 600, 256, next);
+			all.insert(all.end(), block.begin(), block.end());
+		}
+		EXPECT_EQ(all[767], 768.0f);
+		EXPECT_NEAR(all[768], 769.0f, 3.0f);
+		EXPECT_EQ(all[1023], 1024.0f - 600.0f);
+		line.Reset();
+		EXPECT_EQ(RunDelay(line, 600, 256, next).back(), 0.0f);
+		line.Forget();
+		const f32 first = next;
+		EXPECT_EQ(RunDelay(line, 600, 256, next).front(), first);
 	}
 
 	TEST(DSP, UpAndDownsampleRoundTrips) {

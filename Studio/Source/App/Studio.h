@@ -55,6 +55,9 @@ namespace daw {
 		// after the UI got it
 		void HandleClicks();
 		void Update();
+		// a plugin can wait on the stack for its menu there (jobs that could unload it have to wait too)
+		void SetInSystemLoop(bool inLoop) { mInSystemLoop = inLoop; }
+		bool IsInSystemLoop() const { return mInSystemLoop; }
 
 		Kit& GetKit() { return mKit; }
 		Entry& GetEntry() { return mEntry; }
@@ -145,6 +148,7 @@ namespace daw {
 		ValueTarget* mValueTarget = nullptr;
 		std::vector<std::function<void()>> mLater;
 		std::vector<SlowJob> mSlowJobs;
+		bool mInSystemLoop = false;
 		std::vector<KeyInput> mKeys;
 		std::vector<KeyInput> mKeysAfterClick;
 		DragItem mDragItem;

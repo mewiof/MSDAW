@@ -5,6 +5,7 @@
 #include "Base/Process.h"
 #include "Host/PluginCatalog.h"
 #include "Host/PluginScanner.h"
+#include "Host/SystemLoop.h"
 
 #include <algorithm>
 #include <chrono>
@@ -16,6 +17,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <commctrl.h>
 #include <tlhelp32.h>
 
 namespace daw::test {
@@ -56,6 +58,47 @@ namespace daw::test {
 		ShowWindow(window, SW_RESTORE);
 		PumpMessages();
 		EXPECT_EQ(rig.plugin->GetWindow()->GetSize(), (std::array<i32, 2>{1500, 3000}));
+	}
+
+	HIDDEN_TEST(WindowsLoop, AppHearsAboutLoopsOfPlugins) {
+		std::string told;
+		const HWND app = (HWND)OpenAppWindow();
+		const HWND plugin = (HWND)OpenAppWindow();
+		SetWindowSubclass(app, [](HWND window, UINT message, WPARAM wide, LPARAM wider, UINT_PTR, DWORD_PTR text) -> LRESULT {
+			if (message == WM_ENTERSIZEMOVE || message == WM_EXITSIZEMOVE)
+				*(std::string*)text += message == WM_ENTERSIZEMOVE ? "enter " : "leave ";
+			return DefSubclassProc(window, message, wide, wider);
+		}, 9, (DWORD_PTR)&told);
+		SystemLoop loop;
+		loop.Hold(app);
+		const auto drag = [](HWND window) {
+			NotifyWinEvent(EVENT_SYSTEM_MOVESIZESTART, window, OBJID_WINDOW, CHILDID_SELF);
+			PumpMessages();
+		};
+		drag(app);
+		loop.Leave();
+		EXPECT_EQ(told, "");
+		drag(plugin);
+		drag(plugin);
+		EXPECT_EQ(told, "enter ");
+		loop.Leave();
+		loop.Leave();
+		EXPECT_EQ(told, "enter leave ");
+
+		const HMENU menu = CreatePopupMenu();
+		AppendMenuW(menu, MF_STRING, 1, L"Preset");
+		SetTimer(plugin, 1, 50, [](HWND window, UINT, UINT_PTR id, DWORD) {
+			KillTimer(window, id);
+			EndMenu();
+		});
+		TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, 0, 0, 0, plugin, nullptr);
+		DestroyMenu(menu);
+		EXPECT_EQ(told, "enter leave enter ");
+		loop.Release();
+		drag(plugin);
+		EXPECT_EQ(told, "enter leave enter leave ");
+		CloseAppWindow(plugin);
+		CloseAppWindow(app);
 	}
 
 	TEST(WindowsScan, LongPathsDontStopIt) {

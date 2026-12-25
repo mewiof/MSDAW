@@ -207,7 +207,8 @@ JSON-RPC 2.0 on `127.0.0.1:8420`, 1 message per line. Off by default (setting or
 
 1 header per system service (files, processes, threads, sockets, MIDI ports, plugin libs/windows, close requests, file dialogs), 1 implementation per system in the folder's `Platform/Windows` + `Platform/Linux`. CMake compiles only 1 of them.
 
-- **Closing:** the engine closes the window without asking. `CloseGuard` catches the request (window procedure/X11 event hook), `StudioApp` handles it in the next frame (asks about unsaved changes)
+- **Closing:** the engine closes the window without asking. `CloseGuard` catches the request (window procedure/X11 event hook), `StudioApp` handles it in `OnLateUpdate` (asks about unsaved changes)
+- **Loops of Windows:** while a window is dragged or a menu is open Windows runs a message loop inside of the engine's pump, the player has no frames there. `StudioApp::RunFrame` runs them (modal tick of the engine), `SystemLoop` reports windows + menus of plugins to the engine. Slow jobs/control calls wait for the end of the loop (a plugin can be on the stack). No frames if the loop started in the middle of a frame (dialog of a plugin during its load)
 - **Projects** open on both. Relative paths are saved with `/`, VST3 class ids in the byte order of Windows. A plugin missing at its path is looked up in the catalog (VST3: class id, VST2: file name without extension)
 - **MIDI ports** are opened on a thread (drivers can block). It looks for devices every second + retries busy ones
 - **Scan processes** end with the app (Windows: job object + hidden desktop, Linux: process group + parent death signal)

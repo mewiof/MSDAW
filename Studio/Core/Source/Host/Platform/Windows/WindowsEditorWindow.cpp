@@ -1,14 +1,11 @@
 #include "Host/EditorWindow.h"
 
 #include "Base/Platform/Windows/WindowsText.h"
+#include "Host/Platform/Windows/TitleBar.h"
 
 #include <algorithm>
 #include <bitset>
 #include <cstdlib>
-
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
 #include <string_view>
 
 namespace daw {
@@ -294,6 +291,9 @@ namespace daw {
 				rect.bottom = rect.top + size[1] + extraHeight;
 			return TRUE;
 		}
+		case WM_NCLBUTTONDOWN:
+			StartTitleDrag(handle, first);
+			break;
 		case WM_ENTERSIZEMOVE:
 			dragged = true;
 			break;

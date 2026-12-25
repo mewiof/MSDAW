@@ -5,6 +5,7 @@
 #include "App/Studio.h"
 #include "Audio/MasterOutput.h"
 #include "Host/CloseGuard.h"
+#include "Host/SystemLoop.h"
 #include "Shell/Shell.h"
 
 #include <memory>
@@ -20,6 +21,7 @@ namespace daw {
 		void OnUpdate() override;
 		void OnLateUpdate() override;
 	private:
+		static void RunFrame(void* app);
 		void Refresh();
 		void ShowCursor();
 		void SetPace();
@@ -29,6 +31,7 @@ namespace daw {
 		std::unique_ptr<Shell> mShell;
 		MasterOutput mOutput;
 		CloseGuard mCloseGuard;
+		SystemLoop mSystemLoop;
 		i32* mBackgroundRate = nullptr;
 		i32 mUsualRate = 0;
 	};

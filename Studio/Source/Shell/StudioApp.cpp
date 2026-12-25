@@ -5,6 +5,8 @@
 #include "Base/Text.h"
 #include "Host/EditorWindow.h"
 
+#include "Shalltear/Core/Frame/FrameStages.h"
+
 namespace daw {
 	namespace {
 #ifndef MSDAW_CONSOLE
@@ -72,6 +74,10 @@ namespace daw {
 		// in the editor the window isn't ours
 		if (window.IsValid()) {
 			mCloseGuard.Hold(window->GetNativeHandle().display, window->GetNativeHandle().window);
+			mSystemLoop.Hold(window->GetNativeHandle().window);
+			// a dialog of a plugin can also run a loop in the middle of a frame
+			FrameStages::Register(FrameStage::Update, FrameStagePosition::Early, [](const FrameStageArgs&, void*) { WindowSystem::SetModalTickCallback(nullptr, nullptr); }, nullptr, this);
+			FrameStages::Register(FrameStage::Render, FrameStagePosition::Late, [](const FrameStageArgs&, void* app) { WindowSystem::SetModalTickCallback(&RunFrame, app); }, this, this);
 			mBackgroundRate = FindBackgroundRate();
 			mUsualRate = mBackgroundRate ? *mBackgroundRate : 0;
 			if (mStudio->GetPreferences().maximized)
@@ -87,6 +93,9 @@ namespace daw {
 	void StudioApp::OnDisable() {
 		WindowEvents::FilesDropped.Unsubscribe(EventBus::GetGlobal(), GetInstanceId());
 		mCloseGuard.Release();
+		mSystemLoop.Release();
+		if (FrameStages::UnregisterOwnedBy(this) > 0)
+			WindowSystem::SetModalTickCallback(nullptr, nullptr);
 		mOutput.Stop();
 		mShell.reset();
 		mStudio.reset();
@@ -102,9 +111,22 @@ namespace daw {
 		mStudio->DropFiles(std::move(files), Vec2((f32)event.clientPosPx.x, (f32)event.clientPosPx.y));
 	}
 
+	// the engine runs these only in its editor
+	void StudioApp::RunFrame(void* app) {
+		Studio& studio = *static_cast<StudioApp*>(app)->mStudio;
+		studio.SetInSystemLoop(true);
+		for (const FrameStage stage : FRAME_STAGES) {
+			if (stage != FrameStage::FixedUpdate)
+				FrameStages::Run(stage, {});
+		}
+		studio.SetInSystemLoop(false);
+	}
+
 	void StudioApp::OnUpdate() {
 		if (!mStudio)
 			return;
+		if (!mStudio->IsInSystemLoop())
+			mSystemLoop.Leave();
 		if (UIPanelRenderer* panel = GetOwner()->GetComponent<UIPanelRenderer>().Get(); panel && panel->GetPanelSettings().IsValid())
 			panel->GetPanelSettings()->scale = mStudio->GetPreferences().interfaceScale;
 		mStudio->HandleKeys();

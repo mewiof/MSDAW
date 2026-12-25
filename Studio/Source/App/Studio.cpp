@@ -87,7 +87,7 @@ namespace daw {
 			mControl.Stop();
 		mControlTried = wanted;
 		// an edit would end the mouse drag
-		if (!mSession.IsDragging())
+		if (!mSession.IsDragging() && !mInSystemLoop)
 			mControl.Pump([this](const std::string& line) { return mControlCommands.Answer(line); });
 	}
 
@@ -133,6 +133,8 @@ namespace daw {
 	}
 
 	void Studio::RunSlowJobs() {
+		if (mInSystemLoop)
+			return;
 		const std::vector<SlowJob> jobs = std::exchange(mSlowJobs, {});
 		for (const SlowJob& job : jobs) {
 			// the job can say something else

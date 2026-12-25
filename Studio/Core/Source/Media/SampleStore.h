@@ -29,6 +29,9 @@ namespace daw {
 
 		u64 GetRevision() const { return mRevision; }
 
+		// loads new/changed files
+		void Refresh(const std::string& path);
+		bool IsLoading(const std::string& path) const;
 		void Refresh();
 		void Trim(const std::unordered_set<std::string>& used);
 	private:
@@ -36,6 +39,7 @@ namespace daw {
 			Entry entry;
 			FileStamp stamp;
 			u64 load = 0;
+			bool loading = false;
 		};
 		struct Loaded {
 			Entry entry;

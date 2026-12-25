@@ -68,6 +68,19 @@ namespace daw::test {
 		EXPECT_EQ(GetTrackOf(result.clips[0]).name, "Kick");
 	}
 
+	TEST_F(FileImportTest, ReadsFailedFileAgain) {
+		const std::filesystem::path path = rig.folder / "Bounce.wav";
+		ASSERT_TRUE(WriteFileAtomic(path, "not a sound yet"));
+		const auto add = [&] {
+			rig.session.GetImport().Add({path}, {}, 0.0);
+			rig.Settle();
+			return rig.session.GetImport().Take()->clips.size();
+		};
+		EXPECT_EQ(add(), 0u);
+		rig.MakeFile("Bounce.wav");
+		EXPECT_EQ(add(), 1u);
+	}
+
 	TEST_F(FileImportTest, ReportsUnreadableFiles) {
 		const std::filesystem::path broken = rig.folder / "Broken.wav";
 		ASSERT_TRUE(WriteFileAtomic(broken, "this is no sound"));

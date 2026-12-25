@@ -179,4 +179,27 @@ namespace daw::test {
 		store.Trim({path});
 		EXPECT_EQ(store.Load(PathText(mFolder / "later.wav")).sample->GetFrames(), 500u);
 	}
+
+	TEST_F(Media, LoadReadsCurrentFile) {
+		Background background;
+		SampleStore store(background);
+		const std::string path = PathText(mFolder / "tone.wav");
+		EXPECT_EQ(store.Load(path).state, SampleStore::State::Missing);
+		WriteTone("tone.wav", WaveFormat::PCM16, 1000);
+		const Ref<Sample> first = store.Load(path).sample;
+		ASSERT_NE(first, nullptr);
+		EXPECT_EQ(store.Load(path).sample, first);
+		WriteTone("tone.wav", WaveFormat::PCM16, 2000);
+		EXPECT_EQ(store.Load(path).sample->GetFrames(), 2000u);
+
+		WriteTone("tone.wav", WaveFormat::PCM16, 3000);
+		store.Refresh(path);
+		EXPECT_TRUE(store.IsLoading(path));
+		EXPECT_EQ(store.Request(path).sample->GetFrames(), 2000u);
+		background.Drain();
+		EXPECT_FALSE(store.IsLoading(path));
+		EXPECT_EQ(store.Request(path).sample->GetFrames(), 3000u);
+		store.Refresh(path);
+		EXPECT_FALSE(store.IsLoading(path));
+	}
 }

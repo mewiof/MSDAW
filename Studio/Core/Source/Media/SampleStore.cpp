@@ -22,12 +22,12 @@ namespace daw {
 
 	void SampleStore::Start(const std::string& path, Slot& slot) {
 		slot.load = ++mLoads;
+		slot.loading = true;
 		mBackground.Run([path] { return Read(path); }, [this, path, load = slot.load](Loaded loaded) {
 			const auto found = mSlots.find(path);
 			if (found == mSlots.end() || found->second.load != load)
 				return;
-			found->second.entry = std::move(loaded.entry);
-			found->second.stamp = loaded.stamp;
+			found->second = {std::move(loaded.entry), loaded.stamp, load, false};
 			++mRevision;
 		});
 	}
@@ -41,19 +41,28 @@ namespace daw {
 
 	const SampleStore::Entry& SampleStore::Load(const std::string& path) {
 		Slot& slot = mSlots[path];
-		if (slot.entry.state == State::Loading) {
+		if (slot.entry.state == State::Loading || GetFileStamp(TextPath(path)) != slot.stamp) {
 			Loaded loaded = Read(path);
-			slot = {std::move(loaded.entry), loaded.stamp, ++mLoads};
+			slot = {std::move(loaded.entry), loaded.stamp, ++mLoads, false};
 			++mRevision;
 		}
 		return slot.entry;
 	}
 
+	void SampleStore::Refresh(const std::string& path) {
+		Slot& slot = mSlots[path];
+		if (!slot.loading && (slot.entry.state == State::Loading || GetFileStamp(TextPath(path)) != slot.stamp))
+			Start(path, slot);
+	}
+
+	bool SampleStore::IsLoading(const std::string& path) const {
+		const auto slot = mSlots.find(path);
+		return slot != mSlots.end() && slot->second.loading;
+	}
+
 	void SampleStore::Refresh() {
-		for (auto& [path, slot] : mSlots) {
-			if (slot.entry.state != State::Loading && GetFileStamp(TextPath(path)) != slot.stamp)
-				Start(path, slot);
-		}
+		for (const auto& [path, slot] : mSlots)
+			Refresh(path);
 	}
 
 	void SampleStore::Trim(const std::unordered_set<std::string>& used) {

@@ -36,7 +36,7 @@ namespace daw {
 				continue;
 			job.files.push_back(file);
 			if (kind == FileKind::Audio)
-				mSamples.Request(PathText(file));
+				mSamples.Refresh(PathText(file));
 		}
 		if (job.files.empty())
 			return;
@@ -55,7 +55,7 @@ namespace daw {
 			mJobs.erase(mJobs.begin());
 			return;
 		}
-		const bool waits = std::ranges::any_of(first.files, [&](const std::filesystem::path& file) { return ClassifyFile(file) == FileKind::Audio && mSamples.Request(PathText(file)).state == SampleStore::State::Loading; });
+		const bool waits = std::ranges::any_of(first.files, [&](const std::filesystem::path& file) { return ClassifyFile(file) == FileKind::Audio && mSamples.IsLoading(PathText(file)); });
 		if (waits)
 			return;
 		const Job job = first;

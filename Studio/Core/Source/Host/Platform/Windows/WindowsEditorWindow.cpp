@@ -15,6 +15,7 @@ namespace daw {
 		constexpr wchar_t kClassName[] = L"MSDAWPluginEditor";
 		constexpr DWORD kStyle = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN | WS_CLIPSIBLINGS;
 		constexpr DWORD kResizableStyle = WS_THICKFRAME | WS_MAXIMIZEBOX;
+		constexpr LONG kMaxSize = 32767;
 
 		class DPIScope {
 		public:
@@ -134,7 +135,7 @@ namespace daw {
 			return;
 		const DPIScope scope(mState->handle);
 		const RECT frame = GetFrame(mState->handle, width, height);
-		SetWindowPos(mState->handle, nullptr, 0, 0, frame.right - frame.left, frame.bottom - frame.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+		SetWindowPos(mState->handle, nullptr, 0, 0, frame.right - frame.left, frame.bottom - frame.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSENDCHANGING);
 	}
 
 	std::array<i32, 2> EditorWindow::GetSize() const {
@@ -153,7 +154,7 @@ namespace daw {
 		const std::array<i32, 2> size = GetSize();
 		SetWindowLongPtrW(mState->handle, GWL_STYLE, resizable ? kStyle | kResizableStyle : kStyle);
 		const RECT frame = GetFrame(mState->handle, size[0], size[1]);
-		SetWindowPos(mState->handle, nullptr, 0, 0, frame.right - frame.left, frame.bottom - frame.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+		SetWindowPos(mState->handle, nullptr, 0, 0, frame.right - frame.left, frame.bottom - frame.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_NOSENDCHANGING);
 	}
 
 	void EditorWindow::Show() {
@@ -196,7 +197,7 @@ namespace daw {
 	}
 
 	void EditorWindow::FollowChild() {
-		if (!mState->handle || mState->dragged || IsIconic(mState->handle))
+		if (!mState->handle || mState->dragged || IsIconic(mState->handle) || IsZoomed(mState->handle))
 			return;
 		const DPIScope scope(mState->handle);
 		const HWND child = GetWindow(mState->handle, GW_CHILD);
@@ -231,6 +232,28 @@ namespace daw {
 		case WM_KILLFOCUS:
 			ReleaseKeys();
 			break;
+		case WM_GETMINMAXINFO:
+			// views can be larger than the screen
+			((MINMAXINFO*)second)->ptMaxTrackSize = {kMaxSize, kMaxSize};
+			return 0;
+		case WM_WINDOWPOSCHANGING: {
+			// maximize/snap/restore don't send WM_SIZING
+			WINDOWPOS& place = *(WINDOWPOS*)second;
+			if ((place.flags & SWP_NOSIZE) != 0 || IsIconic(handle) || (GetWindowLongPtrW(handle, GWL_STYLE) & WS_THICKFRAME) == 0)
+				break;
+			const RECT frame = GetFrame(handle, 0, 0);
+			const i32 width = place.cx - (frame.right - frame.left);
+			const i32 height = place.cy - (frame.bottom - frame.top);
+			if (width <= 0 || height <= 0)
+				break;
+			std::array<i32, 2> size = client.FitEditorSize(width, height);
+			// a fixed ratio can need more than there is
+			if (const f64 scale = std::min((f64)width / size[0], (f64)height / size[1]); scale < 1.0)
+				size = client.FitEditorSize((i32)(size[0] * scale), (i32)(size[1] * scale));
+			place.cx += size[0] - width;
+			place.cy += size[1] - height;
+			break;
+		}
 		case WM_CLOSE:
 			// may delete this
 			client.OnEditorClosed();

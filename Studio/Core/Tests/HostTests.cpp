@@ -520,6 +520,14 @@ namespace daw::test {
 		EXPECT_EQ(rig.DescribePluginEvents(), "values");
 	}
 
+	HIDDEN_TEST(VST2HostTest, WindowCanBeLargerThanScreen) {
+		HostRig rig(VST2("TestVST2"));
+		ASSERT_TRUE(rig.plugin->OpenEditor({}));
+		rig.Do(TestPluginAct::Resize, 1500, 5000.0);
+		PumpMessages();
+		EXPECT_EQ(rig.plugin->GetWindow()->GetSize(), (std::array<i32, 2>{1500, 5000}));
+	}
+
 	TEST(VST3HostTest, ListsClasses) {
 		std::vector<PluginInfo> infos;
 		ASSERT_TRUE(DescribePlugin(kPlugins / "TestVST3.vst3", infos));

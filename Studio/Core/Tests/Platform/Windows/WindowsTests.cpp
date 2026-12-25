@@ -16,6 +16,45 @@
 #include <tlhelp32.h>
 
 namespace daw::test {
+	HIDDEN_TEST(WindowsEditor, MaximizedViewFollowsConstraint) {
+		HostRig rig("TestVST3.vst3");
+		ASSERT_TRUE(rig.plugin->OpenEditor({}));
+		const EditorWindow::Scope scope(*rig.plugin->GetWindow());
+		const HWND window = (HWND)rig.plugin->GetWindow()->GetHandle();
+		const auto expect = [&](std::array<i32, 2> size) {
+			PumpMessages();
+			rig.plugin->IdleEditor();
+			EXPECT_EQ(rig.plugin->GetWindow()->GetSize(), size);
+			EXPECT_EQ(rig.log->viewWidth, size[0]);
+			EXPECT_EQ(rig.log->viewHeight, size[1]);
+		};
+		DragBottom(window, 40);
+		expect({400, 200});
+		ShowWindow(window, SW_MAXIMIZE);
+		PumpMessages();
+		EXPECT_GT(rig.log->viewHeight, 200);
+		expect({rig.log->viewHeight * 2, rig.log->viewHeight});
+		ShowWindow(window, SW_RESTORE);
+		expect({400, 200});
+		ShowWindow(window, SW_MINIMIZE);
+		PumpMessages();
+		rig.plugin->IdleEditor();
+		ShowWindow(window, SW_RESTORE);
+		expect({400, 200});
+	}
+
+	HIDDEN_TEST(WindowsEditor, TallWindowSurvivesMinimize) {
+		HostRig rig(VST2("TestVST2"));
+		ASSERT_TRUE(rig.plugin->OpenEditor({}));
+		rig.Do(TestPluginAct::Resize, 1500, 3000.0);
+		const HWND window = (HWND)rig.plugin->GetWindow()->GetHandle();
+		ShowWindow(window, SW_MINIMIZE);
+		PumpMessages();
+		ShowWindow(window, SW_RESTORE);
+		PumpMessages();
+		EXPECT_EQ(rig.plugin->GetWindow()->GetSize(), (std::array<i32, 2>{1500, 3000}));
+	}
+
 	TEST(WindowsFile, WaitsForOtherApps) {
 		const std::filesystem::path path = std::filesystem::temp_directory_path() / std::format("MSDAWBusy{}.txt", GetCurrentProcessId());
 		ASSERT_TRUE(WriteFileAtomic(path, "old"));

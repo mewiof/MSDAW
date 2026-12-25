@@ -219,6 +219,43 @@ namespace daw::test {
 		EXPECT_NEAR(stage.Measure(), 0.1, 1e-6);
 	}
 
+	TEST(Mix, TrackRenderUsesOutsideModulators) {
+		Desk stage;
+		const TrackID bass = stage.AddSource("Bass", 0.5);
+		const DeviceID gain = stage.AddPlugin(bass, "Gain");
+		stage.SetParam(gain, 0, 1.0);
+		const DeviceID first = stage.song.AddDevice(stage.song.AddTrack("First"), "Modulator");
+		const DeviceID second = stage.song.AddDevice(stage.song.AddTrack("Second"), "Modulator");
+		stage.SetParam(first, modulator::Depth, 0.0);
+		stage.song.Apply([&](Draft& draft) {
+			edits::AddTarget(draft, first, {gain, 0, "Gain"}, 0.0, 1.0);
+			edits::AddTarget(draft, second, {first, modulator::Offset, "Offset"}, 50.0, 50.0);
+		});
+		EXPECT_EQ(stage.Measure(), 0.25);
+		stage.options.scope = bass;
+		EXPECT_EQ(stage.Measure(), 0.25);
+	}
+
+	TEST(Mix, TrackRenderHearsParents) {
+		for (const bool master : {false, true}) {
+			Desk stage;
+			const TrackID kick = stage.AddSource("Kick", 0.25);
+			stage.AddPlugin(kick, "Gain", 700);
+			const TrackID bass = stage.song.AddTrack("Bass");
+			const TrackID group = stage.song.Apply([&](Draft& draft) { return edits::GroupTracks(draft, {kick, bass}); });
+			stage.Listen(stage.AddPlugin(bass, "Listen"), master ? stage.song.project->master->id : group);
+			stage.SetParam(stage.AddPlugin(bass, "Gain"), 0, 0.5);
+			stage.Update();
+			stage.Play();
+			EXPECT_NEAR(stage.Render(65536).left.back(), 0.5, 1e-6) << "the song, master " << master;
+			stage.options.scope = bass;
+			stage.Update();
+			EXPECT_EQ(stage.latency, 700u) << "master " << master;
+			stage.Play();
+			EXPECT_NEAR(stage.Render(65536).left.back(), 0.25, 1e-6) << "the track, master " << master;
+		}
+	}
+
 	TEST(Mix, CompensatesTrackLatency) {
 		Desk stage;
 		const TrackID late = stage.AddClick("Late");

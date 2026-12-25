@@ -40,6 +40,7 @@ namespace daw {
 
 		void Visit(const Track& track);
 		void VisitSources(const std::vector<Ref<Device>>& devices);
+		void VisitOutside();
 
 		void Listen(const Track& track, bool parentRenders, bool solo, bool insideSolo);
 		static bool HasSolo(const std::vector<Ref<Track>>& tracks);
@@ -99,6 +100,8 @@ namespace daw {
 		if (!mRoot)
 			mRoot = mProject.master.get();
 		Visit(*mRoot);
+		if (!mRoot->IsMaster())
+			VisitOutside();
 		mPlan->output = mIndices.at(mRoot->id);
 		for (u32 i = 0; i < mPlan->tracks.size(); ++i) {
 			find::ForEachDevice(mPlan->tracks[i].track->devices, [&](const Device& device) {
@@ -107,12 +110,9 @@ namespace daw {
 					mPlan->tracks[source->second].detected = true;
 			});
 		}
-		Listen(*mRoot, true, mRoot->IsMaster() && HasSolo(mProject.tracks), false);
-		for (u32 i = (u32)mPlan->tracks.size(); i-- > 0;) {
-			const TrackNode& node = mPlan->tracks[i];
-			if (node.detected && !node.renders)
-				Listen(*node.track, false, false, false);
-		}
+		Listen(*mProject.master, true, mRoot->IsMaster() && HasSolo(mProject.tracks), false);
+		if (!mRoot->IsMaster())
+			Listen(*mRoot, true, false, false);
 
 		for (u32 i = 0; i < mPlan->tracks.size(); ++i) {
 			const Track& track = *mPlan->tracks[i].track;
@@ -128,7 +128,7 @@ namespace daw {
 		mLatencies.resize(mPlan->tracks.size());
 		for (u32 i = 0; i < mPlan->tracks.size(); ++i)
 			BuildTrack(i);
-		mPlan->latency = mLatencies[mPlan->output];
+		mPlan->latency = mLatencies[mPlan->output] + mPlan->tracks[mPlan->output].output.frames;
 		mPlan->waiting = std::vector<std::atomic<u32>>(mPlan->tracks.size());
 		mPlan->ready = std::vector<std::atomic<i32>>(mPlan->tracks.size());
 		return std::move(mPlan);
@@ -161,23 +161,48 @@ namespace daw {
 		});
 	}
 
+	// alone a track should sound like in the song: with the groups it listens to and the modulators that move it
+	void PlanCompiler::Pass::VisitOutside() {
+		const auto isMoved = [&](const ModulatorTarget& target) {
+			const Track* track = target.enabled ? find::TrackOfOwner(mProject, target.param.owner) : nullptr;
+			return track && mIndices.contains(track->id);
+		};
+		const auto visit = [&](const Track& track) {
+			find::ForEachDevice(track.devices, [&](const Device& device) {
+				const Modulator* modulator = device.GetModulator();
+				if (modulator && device.enabled && std::any_of(modulator->targets.begin(), modulator->targets.end(), isMoved))
+					Visit(track);
+			});
+			if (mIndices.contains(track.id))
+				VisitSources(track.devices);
+		};
+		for (usize before = 0; before != mPlan->tracks.size();) {
+			before = mPlan->tracks.size();
+			visit(*mProject.master);
+			find::ForEachTrack(mProject.tracks, [&](const Track& track, u32) { visit(track); });
+		}
+	}
+
 	bool PlanCompiler::Pass::HasSolo(const std::vector<Ref<Track>>& tracks) {
 		return std::any_of(tracks.begin(), tracks.end(), [](const Ref<Track>& track) { return track->mixer.solo || HasSolo(track->children); });
 	}
 
 	void PlanCompiler::Pass::Listen(const Track& track, bool parentRenders, bool solo, bool insideSolo) {
 		const auto found = mIndices.find(track.id);
-		if (found == mIndices.end())
-			return;
-		TrackNode& node = mPlan->tracks[found->second];
+		TrackNode* node = found != mIndices.end() ? &mPlan->tracks[found->second] : nullptr;
+		const bool detected = node && node->detected;
 		const bool root = &track == mRoot;
 		const bool excluded = solo && !root && !track.mixer.solo && !insideSolo && !HasSolo(track.children);
 		const bool muted = track.mixer.mute && !track.mixer.solo && (!root || track.IsMaster());
-		node.fader.open = !excluded && !muted;
-		node.renders = node.detected || (parentRenders && node.fader.open);
-		const bool soloInside = solo && !(excluded && node.detected);
+		const bool open = !excluded && !muted;
+		const bool renders = detected || (parentRenders && open);
+		if (node) {
+			node->fader.open = open;
+			node->renders = renders;
+		}
+		const bool soloInside = solo && !(excluded && detected);
 		for (const Ref<Track>& child : track.IsMaster() ? mProject.tracks : track.children)
-			Listen(*child, node.renders, soloInside, insideSolo || track.mixer.solo);
+			Listen(*child, renders, soloInside, insideSolo || track.mixer.solo);
 	}
 
 	static u32 GetRank(ControlStep::Kind kind) {

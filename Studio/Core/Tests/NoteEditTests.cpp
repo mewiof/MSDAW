@@ -167,6 +167,18 @@ namespace daw::test {
 		EXPECT_EQ(song.Text(), "0:5 3:-55 5:-30");
 	}
 
+	TEST(CurveEdits, StepKeepsItsOtherSide) {
+		Automated song;
+		const PointIDs ids = song.Add({{0.0, -20.0}, {4.0, -20.0}, {5.0, 0.0}, {8.0, 0.0}});
+		song.Apply([&](Draft& draft) { Draft::Own(draft.EditTrack(song.track)->curves[0]).points[2].beat = 4.0; });
+		const Ref<Project> step = song.project;
+		song.Apply([&](Draft& draft) { MovePoints(draft, song.volume, {ids[2]}, 1.0, 0.0, song.range); });
+		EXPECT_EQ(song.Text(), "0:-20 4:-20 5:0 8:0");
+		song.project = step;
+		song.Apply([&](Draft& draft) { MovePoints(draft, song.volume, {ids[1]}, -1.0, 0.0, song.range); });
+		EXPECT_EQ(song.Text(), "0:-20 3:-20 4:0 8:0");
+	}
+
 	TEST(CurveEdits, DuplicateUsesSelectionSpan) {
 		Automated song;
 		const PointIDs ids = song.Add({{1.0, 0.0}, {2.0, -10.0}, {3.0, -20.0}, {4.5, -5.0}});

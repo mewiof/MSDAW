@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <unordered_set>
 
 namespace daw::edits {
 	using curves::kBeatEpsilon;
@@ -65,13 +66,22 @@ namespace daw::edits {
 		DropEmptyCurve(draft, param);
 	}
 
+	static bool IsPassed(const std::vector<f64>& starts, f64 beats, f64 beat) {
+		// a point on the start beat stays (other side of a step)
+		const f64 first = beats > 0.0 ? beat - beats - kBeatEpsilon : beat + kBeatEpsilon;
+		const f64 last = beats > 0.0 ? beat - kBeatEpsilon : beat - beats + kBeatEpsilon;
+		const auto start = std::lower_bound(starts.begin(), starts.end(), first);
+		return start != starts.end() && *start <= last;
+	}
+
 	void MovePoints(Draft& draft, const ParamRef& param, const PointIDs& ids, f64 beats, f64 value, ValueRange range) {
 		const Curve* curve = FindCurve(draft.Get(), param);
 		if (!curve)
 			return;
+		const std::unordered_set<PointID> moving(ids.begin(), ids.end());
 		std::vector<f64> starts;
 		for (const CurvePoint& point : curve->points) {
-			if (Contains(ids, point.id))
+			if (moving.contains(point.id))
 				starts.push_back(point.beat);
 		}
 		if (starts.empty())
@@ -80,15 +90,10 @@ namespace daw::edits {
 		if (beats == 0.0 && value == 0.0)
 			return;
 		std::vector<CurvePoint>& points = *EditPoints(draft, param);
-		if (beats != 0.0) {
-			std::erase_if(points, [&](const CurvePoint& point) {
-				return !Contains(ids, point.id) && std::any_of(starts.begin(), starts.end(), [&](f64 start) {
-					return point.beat >= std::min(start, start + beats) - kBeatEpsilon && point.beat <= std::max(start, start + beats) + kBeatEpsilon;
-				});
-			});
-		}
+		if (beats != 0.0)
+			std::erase_if(points, [&](const CurvePoint& point) { return !moving.contains(point.id) && IsPassed(starts, beats, point.beat); });
 		for (CurvePoint& point : points) {
-			if (Contains(ids, point.id)) {
+			if (moving.contains(point.id)) {
 				point.beat += beats;
 				point.value = std::clamp(point.value + value, range.minimum, range.maximum);
 			}

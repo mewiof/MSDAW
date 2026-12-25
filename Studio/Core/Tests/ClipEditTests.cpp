@@ -194,6 +194,58 @@ namespace daw::test {
 		EXPECT_EQ(song.GetClip(clip).GetAudio()->semitones, 48.0);
 	}
 
+	TEST(ClipEdits, EditedNeighborsDontOverlap) {
+		Lanes song;
+		const ClipID first = song.AddAudio(song.a, 0.0, 0.0, 1.0);
+		const ClipID second = song.AddAudio(song.a, 2.0, 1.0, 1.0);
+		song.AddMIDI(song.a, 5.0, 3.0);
+		song.Apply([&](Draft& draft) {
+			EditAudioClips(draft, {second, first}, [](AudioClip& audio, const Clip&) { audio.semitones = -12.0; });
+		});
+		EXPECT_EQ(Describe(song, song.a), "0-2 2-6 6-8");
+	}
+
+	TEST(ClipEdits, CutClipDoesntRepeatFades) {
+		Lanes song;
+		const ClipID clip = song.AddAudio(song.a, 0.0, 0.0, 8.0);
+		song.Apply([&](Draft& draft) {
+			EditAudioClips(draft, {clip}, [](AudioClip& audio, const Clip&) {
+				audio.fadeIn = 2.0;
+				audio.fadeOut = 3.0;
+			});
+		});
+		song.AddMIDI(song.a, 6.0, 7.5);
+		ASSERT_EQ(Describe(song, song.a), "0-6 6-13.5 13.5-16");
+		const AudioClip& left = *song.GetTrack(song.a).clips[0]->GetAudio();
+		const AudioClip& right = *song.GetTrack(song.a).clips[2]->GetAudio();
+		EXPECT_EQ(left.fadeIn, 2.0);
+		EXPECT_EQ(left.fadeOut, 0.0);
+		EXPECT_EQ(right.fadeIn, 0.0);
+		EXPECT_NEAR(right.fadeOut, 2.5, 1e-9);
+	}
+
+	TEST(ClipEdits, PasteGoesOnBelowGroupRow) {
+		Lanes song;
+		const TrackID c = song.AddTrack("C");
+		const ClipID first = song.AddMIDI(song.b, 0.0, 4.0);
+		const ClipID second = song.AddMIDI(c, 1.0, 4.0);
+		song.Apply([&](Draft& draft) { return GroupTracks(draft, {song.b, c}); });
+		const ClipClipboard clipboard = CopyClips(*song.project, {second, first});
+		EXPECT_EQ(song.Apply([&](Draft& draft) { return PasteClips(draft, clipboard, song.a, 8.0); }).size(), 2u);
+		EXPECT_EQ(Describe(song, song.a), "8-12");
+		EXPECT_EQ(Describe(song, song.b), "0-4 9-13");
+		EXPECT_EQ(Describe(song, c), "1-5");
+	}
+
+	TEST(ClipEdits, ClipLongerThanFileCropsEvenly) {
+		Lanes song;
+		const ClipID clip = song.AddAudio(song.a, 0.0, 0.0, 4.0, 2.0);
+		song.Apply([&](Draft& draft) { ResizeClipRight(draft, clip, 7.0, clips::kMinLength); });
+		EXPECT_EQ(Describe(song, song.a), "0-7");
+		song.Apply([&](Draft& draft) { ResizeClipRight(draft, clip, 9.0, clips::kMinLength); });
+		EXPECT_EQ(Describe(song, song.a), "0-7");
+	}
+
 	TEST(ClipEdits, ContentEndsWithLastClip) {
 		Lanes song;
 		EXPECT_EQ(GetContentEnd(*song.project), 0.0);

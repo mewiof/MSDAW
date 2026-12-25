@@ -46,7 +46,7 @@ Nodes are `Ref<T>` (`shared_ptr<const T>`). A new version clones only the path f
 
 - **Sequence:** notes of a MIDI clip, stored once in the project. Linked clips have the same sequence id
 - **Audio clip window:** seconds of source audio in play order. Length in beats follows from tempo/warp/pitch (editing those doesn't rewrite clips)
-- **Overlaps:** edits never leave overlapping clips on a lane. A tempo change can (unwarped clips get longer in beats). The start of the next clip then cuts the earlier one during playback
+- **Overlaps:** edits never leave overlapping clips on a lane. Edited clips cut the others, the later of 2 edited clips cuts the earlier one, moved edges stop at a selected neighbor. A tempo change can (unwarped clips get longer in beats). The start of the next clip then cuts the earlier one during playback
 - **Curve:** stored in the track/chain/device it automates (moved/copied/deleted with it)
 
 View state (scroll, zoom, folds, loop, marker, grids, device displays) is saved with the project, but isn't part of the document (undo should not move the view). Copies start with the view of their original (`Draft::AddCopy`).

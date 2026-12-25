@@ -18,6 +18,7 @@ namespace daw {
 			TrackID source;
 			TrackID track;
 			f64 start = 0.0;
+			Ref<Clip> original;
 		};
 		const std::vector<Item>& GetItems() const { return mItems; }
 		bool HasMoved() const { return mBeats != 0.0 || mLanes != 0; }
@@ -25,9 +26,10 @@ namespace daw {
 		edits::ClipIDs Drop(Draft& draft, bool copy) const;
 	private:
 		std::vector<Item> mItems;
-		std::vector<f64> mStarts;
+		std::vector<TrackID> mSources;
 		TrackID mTrack;
 		f64 mStart = 0.0;
+		f64 mEarliest = 0.0;
 		f64 mBeats = 0.0;
 		i64 mLanes = 0;
 	};

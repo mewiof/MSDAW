@@ -352,21 +352,21 @@ namespace daw {
 	void LaneView::DrawHand(Painter& painter) {
 		if (mHand == Part::Clip && mMoved) {
 			for (const ClipDrag::Item& item : mCarried.GetItems()) {
-				const Lane* lane = mSpace.Find(item.track);
-				const Track* track = find::TrackByID(mDocument.Get(), item.track);
-				const ClipPlace place = find::ClipByID(mDocument.Get(), item.clip);
-				if (!lane || !track || !place)
-					continue;
-				const auto clip = std::ranges::find(place.track->clips, item.clip, [](const Ref<Clip>& other) { return other->id; });
 				ClipPainter::Look look;
 				look.left = mTime.ToX(item.start);
-				look.right = look.left + clips::GetLength(**clip, mStudio.GetTempo()) * mTime.pixelsPerBeat;
+				look.right = look.left + clips::GetLength(*item.original, mStudio.GetTempo()) * mTime.pixelsPerBeat;
+				if (look.right < 0.0 || look.left > painter.GetWidth())
+					continue;
+				const Lane* lane = mSpace.Find(item.track);
+				const Track* track = find::TrackByID(mDocument.Get(), item.track);
+				if (!lane || !track)
+					continue;
 				look.top = (f32)mSpace.GetY(*lane);
 				look.height = GetClipHeight(*lane);
 				look.pixelsPerBeat = mTime.pixelsPerBeat;
 				look.paint = ToPaint(track->color);
 				look.selected = true;
-				mClips.Draw(painter, *clip, look);
+				mClips.Draw(painter, item.original, look);
 			}
 		}
 		if (mHand == Part::Lane && mMoved) {

@@ -11,8 +11,6 @@ namespace daw::edits {
 
 	bool AcceptsClips(const Track& track);
 
-	void ResolveOverlaps(Draft& draft, TrackID track, const ClipIDs& winners);
-
 	ClipID AddMIDIClip(Draft& draft, TrackID track, f64 start, f64 length, std::string name, std::vector<Note> notes = {});
 	ClipID AddAudioClip(Draft& draft, TrackID track, f64 start, AudioClip audio, std::string name);
 
@@ -25,10 +23,9 @@ namespace daw::edits {
 	};
 	void MoveClips(Draft& draft, const std::vector<ClipMove>& moves);
 
-	f64 ClampLeftEdge(const Clip& clip, const TempoMap& tempo, f64 beat, f64 minLength);
-	f64 ClampRightEdge(const Clip& clip, const TempoMap& tempo, f64 beat, f64 minLength);
-	void ResizeClipLeft(Draft& draft, ClipID id, f64 beat, f64 minLength);
-	void ResizeClipRight(Draft& draft, ClipID id, f64 beat, f64 minLength);
+	void ResizeClips(Draft& draft, const TempoMap& tempo, const ClipIDs& ids, bool left, f64 beats, f64 step);
+	void ResizeClipLeft(Draft& draft, ClipID id, f64 beat, f64 step);
+	void ResizeClipRight(Draft& draft, ClipID id, f64 beat, f64 step);
 
 	ClipIDs SplitClips(Draft& draft, const ClipIDs& ids, f64 beat);
 

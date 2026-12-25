@@ -108,8 +108,12 @@ namespace daw::test {
 		document.view.tracks[track] = {true, 90.0f, true, {device->id, 0, {}}};
 
 		const auto getGrid = [&](ClipID id) { return document.view.clipGrids.at(id); };
+		EXPECT_EQ(getGrid(apply([&](Draft& draft) { return edits::SplitClips(draft, {clip}, 4.0); }).at(0)), grid);
+		EXPECT_EQ(getGrid(apply([&](Draft& draft) { return edits::DuplicateClips(draft, {clip}); }).at(0)), grid);
 		const edits::ClipClipboard copied = edits::CopyClips(document.Get(), {clip});
 		EXPECT_EQ(getGrid(apply([&](Draft& draft) { return edits::PasteClips(draft, copied, track, 20.0); }).at(0)), grid);
+		apply([&](Draft& draft) { return edits::AddMIDIClip(draft, track, 1.0, 1.0, "Hole"); });
+		EXPECT_EQ(getGrid(document.Get().tracks[0]->clips[2]->id), grid);
 
 		const TrackID twin = apply([&](Draft& draft) { return edits::DuplicateTracks(draft, {track}); }).at(0);
 		const Track& copy = *find::TrackByID(document.Get(), twin);

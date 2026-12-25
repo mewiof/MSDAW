@@ -2,6 +2,7 @@ import readline from "node:readline";
 import { Channel, PORT } from "./channel.mjs";
 
 const RETRY_MS = 2000;
+const STATUS = "msdaw_status";
 const HOW_TO_START = `MSDAW isn't running on port ${PORT}. Start it with --control (or turn on "Let other apps on this computer control MSDAW" in the settings).`;
 
 const channel = new Channel();
@@ -62,7 +63,7 @@ channel.onClose = wait;
 
 async function listTools() {
 	if (!(await connect()))
-		return [{ name: "msdaw_status", description: HOW_TO_START, inputSchema: { type: "object", properties: {} } }];
+		return [{ name: STATUS, description: HOW_TO_START, inputSchema: { type: "object", properties: {} } }];
 	return (await channel.ask("rpc.methods")).map(describeTool);
 }
 
@@ -70,6 +71,8 @@ async function callTool({ name, arguments: params }) {
 	const say = (text, isError = false) => ({ content: [{ type: "text", text }], isError });
 	if (!(await connect()))
 		return say(HOW_TO_START, true);
+	if (name === STATUS)
+		return say("MSDAW is running. List the tools again");
 	if (!methods.has(name))
 		await listTools();
 	if (!methods.has(name))

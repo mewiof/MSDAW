@@ -4,6 +4,7 @@ export const PORT = Number(process.env.MSDAW_PORT ?? 8420);
 
 export class Channel {
 	#socket = null;
+	#opening = null;
 	#pending = "";
 	#waiting = new Map();
 	#next = 1;
@@ -15,6 +16,13 @@ export class Channel {
 	}
 
 	open(port = PORT) {
+		this.#opening ??= this.#connect(port).finally(() => (this.#opening = null));
+		return this.#opening;
+	}
+
+	#connect(port) {
+		if (this.#socket)
+			return Promise.resolve();
 		return new Promise((resolve, reject) => {
 			const socket = net.createConnection({ host: "127.0.0.1", port });
 			socket.setNoDelay(true);

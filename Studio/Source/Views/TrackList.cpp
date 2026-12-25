@@ -79,6 +79,7 @@ namespace daw {
 
 	void TrackList::Ground::Draw(Painter& painter) {
 		painter.Fill(painter.GetArea(), theme::kGround);
+		DrawPress(painter, painter.GetArea(), theme::kGhostHover);
 		if (IsDropTarget()) {
 			const f32 y = (f32)(mList.mSpace.GetLanes().GetHeight() - mList.mDocument.view.scrollY);
 			painter.Fill({0.0f, std::clamp(y, 0.0f, painter.GetHeight() - 2.0f), painter.GetWidth(), 2.0f}, theme::kAccent);

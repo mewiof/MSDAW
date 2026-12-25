@@ -31,6 +31,7 @@ namespace daw {
 		bool IsEnabled() const { return mEnabled; }
 		bool IsHeld() const { return mHeld; }
 		bool IsLit() const { return mEnabled && (IsPressed() || mSource->IsTouched()); }
+		Paint GetAccent() const { return IsPressed() ? theme::kAccentHover : theme::kAccent; }
 		bool IsTaken() const { return mDriver == ParamDriver::Macro || mDriver == ParamDriver::Modulator; }
 		void DrawMarks(Painter& painter, f32 x, f32 y);
 		bool Offer();

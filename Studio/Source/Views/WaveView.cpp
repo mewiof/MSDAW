@@ -131,8 +131,8 @@ namespace daw {
 		painter.PopClip();
 		const ScrollBar bar = MakeBar();
 		if (bar.shown < bar.total * 0.999)
-			painter.Fill({(f32)bar.GetThumb(), body.h + 2.0f, (f32)bar.GetThumbLength(), kBar - 4.0f}, part == Part::Bar ? theme::kPressed : theme::kHover, kBar / 2.0f - 2.0f);
-		painter.Frame(area, theme::kBorder, 1.0f, theme::kRadius);
+			painter.Fill({(f32)bar.GetThumb(), body.h + 2.0f, (f32)bar.GetThumbLength(), kBar - 4.0f}, GetThumbPaint(part == Part::Bar, mHand == Part::Bar), kBar / 2.0f - 2.0f);
+		DrawBorder(painter);
 		if (IsHovered() && mHand == Part::None && part == Part::Window)
 			SetHint("Drag to use another part of the file (ends to resize)");
 	}

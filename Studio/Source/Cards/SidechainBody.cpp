@@ -203,7 +203,7 @@ namespace daw {
 		if (place && mBody.GetMode() != autosidechain::Free && !find::TrackByID(mBody.mDocument.Get(), place.device->GetSidechain()->source))
 			painter.Text({7.0f, area.h - 19.0f, area.w - 14.0f, 14.0f}, "Choose a source track", {.size = theme::kFontCaption, .paint = theme::kTextDim});
 		painter.PopClip();
-		painter.Frame(area, theme::kBorder, 1.0f, theme::kRadius);
+		DrawBorder(painter);
 	}
 
 	void SidechainBody::Graph::OnPress(Vec2 at) {

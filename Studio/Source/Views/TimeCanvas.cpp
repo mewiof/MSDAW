@@ -117,11 +117,11 @@ namespace daw {
 		painter.Text({x + 6.0f, y, width - 6.0f, kHeight}, text, look);
 	}
 
-	void TimeCanvas::DrawBar(Painter& painter, const ScrollBar& bar, bool down, f32 across, f32 thickness, bool lit) {
+	void TimeCanvas::DrawBar(Painter& painter, const ScrollBar& bar, bool down, f32 across, f32 thickness, Paint paint) {
 		const f32 inset = 2.0f;
 		const f32 from = (f32)bar.GetThumb();
 		const f32 length = (f32)bar.GetThumbLength();
 		const ui::Rect thumb = down ? ui::Rect(across + inset, from, thickness - inset * 2.0f, length) : ui::Rect(from, across + inset, length, thickness - inset * 2.0f);
-		painter.Fill(thumb, lit ? theme::kPressed : theme::kHover, (thickness - inset * 2.0f) / 2.0f);
+		painter.Fill(thumb, paint, (thickness - inset * 2.0f) / 2.0f);
 	}
 }

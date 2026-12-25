@@ -170,7 +170,7 @@ namespace daw {
 			}
 		}
 		painter.PopClip();
-		painter.Frame(area, theme::kBorder, 1.0f, theme::kRadius);
+		DrawBorder(painter);
 	}
 
 	void AnalyzerBody::Picture::DrawSpectrum(Painter& painter) {

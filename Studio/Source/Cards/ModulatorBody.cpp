@@ -247,7 +247,7 @@ namespace daw {
 		const f64 fade = mBody.mValues[modulator::XFade] / 100.0;
 		if (const f64 used = mIndex == 0 ? 1.0 - fade : fade; used < 1.0)
 			painter.Fill(area, WithAlpha(theme::kDevice, (f32)(1.0 - used) * 0.55f), theme::kRadius);
-		painter.Frame(area, theme::kBorder, 1.0f, theme::kRadius);
+		DrawBorder(painter);
 		painter.Text({5.0f, 3.0f, 14.0f, 13.0f}, mIndex == 0 ? "A" : "B", {.size = theme::kFontCaption, .paint = theme::kTextMuted, .weight = 600});
 		if (IsHovered() && !mLast && mBody.GetMode() == modulator::Performer)
 			SetHint("Draw to set step height + the curve selected on the left (Shift/right button: only height)");

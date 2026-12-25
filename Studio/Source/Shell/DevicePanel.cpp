@@ -68,7 +68,7 @@ namespace daw {
 		const ScrollBar bar = mPanel.MakeBar();
 		painter.Fill(painter.GetArea(), theme::kChrome);
 		constexpr f32 kInset = 2.0f;
-		painter.Fill({(f32)bar.GetThumb(), kInset, (f32)bar.GetThumbLength(), painter.GetHeight() - kInset * 2.0f}, IsHovered() ? theme::kPressed : theme::kHover, painter.GetHeight() / 2.0f - kInset);
+		painter.Fill({(f32)bar.GetThumb(), kInset, (f32)bar.GetThumbLength(), painter.GetHeight() - kInset * 2.0f}, GetThumbPaint(IsHovered(), IsPressed()), painter.GetHeight() / 2.0f - kInset);
 	}
 
 	void DevicePanel::Bar::OnPress(Vec2 at) {

@@ -13,8 +13,8 @@ namespace daw {
 		const ui::Rect area = painter.GetArea();
 		const Track* source = find::TrackByID(mDocument.Get(), sidechain->source);
 		const bool lost = !source && !sidechain->sourceName.empty();
-		painter.Fill(area, IsHovered() ? theme::kHover : theme::kRaised, theme::kRadius);
-		painter.Frame(area, theme::kBorder, 1.0f, theme::kRadius);
+		painter.Fill(area, IsPressed() ? theme::kPressed : IsHovered() ? theme::kHover : theme::kRaised, theme::kRadius);
+		DrawBorder(painter);
 		if (source)
 			painter.Fill({1.0f, 1.0f, 3.0f, area.h - 2.0f}, ToPaint(source->color));
 		const std::string text = source ? source->name : lost ? std::format("{} (deleted)", sidechain->sourceName) : "Choose source...";

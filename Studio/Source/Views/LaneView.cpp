@@ -225,9 +225,9 @@ namespace daw {
 		const Vec2 mouse = GetMouse();
 		const f32 barTop = painter.GetHeight() - theme::kScrollBar;
 		painter.Fill({0.0f, barTop, width, theme::kScrollBar}, theme::kChrome);
-		DrawBar(painter, MakeBar(), false, barTop, theme::kScrollBar, mHand == Part::Bar || (IsHovered() && mHand == Part::None && IsBar(mouse.y, painter.GetHeight())));
+		DrawBar(painter, MakeBar(), false, barTop, theme::kScrollBar, GetThumbPaint(IsHovered() && mHand == Part::None && IsBar(mouse.y, painter.GetHeight()), mHand == Part::Bar || mHand == Part::BarStart || mHand == Part::BarEnd));
 		if (const ScrollBar bar = MakeSideBar(); bar.IsNeeded())
-			DrawBar(painter, bar, true, width - theme::kScrollBar, theme::kScrollBar, mHand == Part::SideBar || (IsHovered() && mHand == Part::None && mouse.x >= width - theme::kScrollBar));
+			DrawBar(painter, bar, true, width - theme::kScrollBar, theme::kScrollBar, GetThumbPaint(IsHovered() && mHand == Part::None && mouse.x >= width - theme::kScrollBar, mHand == Part::SideBar));
 
 		std::string plate;
 		const auto position = [&](f64 beat) { return grid::FormatPosition(beat, mDocument.Get().signature); };
@@ -281,6 +281,7 @@ namespace daw {
 			look.paint = ToPaint(track.color);
 			look.selected = mWorkspace.clips.Contains(clip->id);
 			look.focused = look.selected && mWorkspace.clips.GetCount() > 1 && mWorkspace.clips.GetFocus() == clip->id;
+			look.held = mHand != Part::None && mGrabbed == clip->id;
 			look.faded = track.mixer.mute || (carried && look.selected);
 			look.handles = clip->id == under && clip->GetAudio() && ClipPainter::HasStrip(height) && look.right - look.left > 36.0;
 			mClips.Draw(painter, clip, look);
@@ -369,14 +370,14 @@ namespace daw {
 				mClips.Draw(painter, item.original, look);
 			}
 		}
-		if (mHand == Part::Lane && mMoved) {
+		if (mHand == Part::Lane) {
 			const Lane* from = mSpace.Find(mFromTrack);
 			const Lane* to = mSpace.Find(mToTrack);
 			if (from && to) {
 				const f32 top = (f32)std::min(mSpace.GetY(*from), mSpace.GetY(*to));
 				const f32 bottom = (f32)std::max(mSpace.GetY(*from) + from->height, mSpace.GetY(*to) + to->height);
 				const f32 left = ToX(std::min(mFromBeat, mToBeat));
-				const f32 right = ToX(std::max(mFromBeat, mToBeat));
+				const f32 right = std::max(ToX(std::max(mFromBeat, mToBeat)), left + 1.0f);
 				painter.Fill({left, top, right - left, bottom - top}, theme::kSelectionFill);
 				painter.Frame({left, top, right - left, bottom - top}, theme::kSelectionStroke);
 			}
@@ -492,6 +493,7 @@ namespace daw {
 			else if (!mSpace.GetLanes().Get().empty())
 				mFromTrack = mSpace.GetLanes().Get().back().track;
 			mToTrack = mFromTrack;
+			mToBeat = mFromBeat;
 			break;
 		case Part::Curve:
 			if (const std::optional<CurveLane::Strip> strip = FindStrip(*hit.lane)) {

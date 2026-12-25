@@ -42,7 +42,7 @@ namespace daw {
 		else
 			DrawWave(painter, clip, look, body, content);
 
-		const Paint title = look.selected ? Mix(paint, theme::kText, 0.22f) : paint;
+		const Paint title = look.selected || look.held ? Mix(paint, theme::kText, look.held ? 0.45f : 0.22f) : paint;
 		const u32 users = clip->GetMIDI() ? mUsers[clip->GetMIDI()->sequence] : 1;
 		f32 badge = 0.0f;
 		if (users > 1 && look.right - look.left > 36.0)

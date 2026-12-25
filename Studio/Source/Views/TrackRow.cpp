@@ -173,6 +173,8 @@ namespace daw {
 		const bool selected = mWorkspace.tracks.Contains(mTrack);
 		const bool focused = mWorkspace.GetTrack(mDocument.Get()) == mTrack;
 		painter.Fill({0.0f, 0.0f, width, mHeight}, selected ? (focused ? theme::kDeviceTitle : theme::kLaneSelected) : mLane.group || mMaster ? theme::kHeader : theme::kPanel);
+		if (mHand == Hand::Row)
+			DrawPress(painter, {0.0f, 0.0f, width, mHeight});
 		if (mLane.automation > 0.0)
 			painter.Fill({0.0f, mHeight, width, (f32)mLane.automation}, theme::kWell);
 

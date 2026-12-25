@@ -93,7 +93,7 @@ namespace daw {
 		const f64 rest = mSession.GetControls().GetValue(strip.param);
 		if (held && mHand == Hand::Marquee) {
 			const f32 from = (f32)std::clamp(view.ToX(std::min(mFromBeat, mMarqueeBeat)), -10.0, 100000.0);
-			const f32 to = (f32)std::clamp(view.ToX(std::max(mFromBeat, mMarqueeBeat)), -10.0, 100000.0);
+			const f32 to = std::max((f32)std::clamp(view.ToX(std::max(mFromBeat, mMarqueeBeat)), -10.0, 100000.0), from + 1.0f);
 			painter.Fill({from, strip.area.y, to - from, strip.area.h}, theme::kSelectionFill);
 			painter.Frame({from, strip.area.y, to - from, strip.area.h}, theme::kSelectionStroke);
 		}
@@ -118,7 +118,7 @@ namespace daw {
 			const f32 y = (f32)view.ToY(points[i].value);
 			const bool selected = mWorkspace.curve == strip.param && mWorkspace.points.Contains(points[i].id);
 			const bool lit = hit.kind == CurveHit::Kind::Point && hit.index == i;
-			painter.Disc(x, y, kPoint, selected ? theme::kText : theme::kCurvePoint);
+			painter.Disc(x, y, held && mGrabbed == points[i].id ? kPoint + 1.5f : kPoint, selected ? theme::kText : theme::kCurvePoint);
 			if (selected || lit)
 				painter.Ring(x, y, kPoint + 3.0f, 1.0f, selected ? theme::kText : theme::kCurvePoint);
 		}

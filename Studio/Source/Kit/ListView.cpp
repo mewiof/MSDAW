@@ -37,11 +37,13 @@ namespace daw {
 			if (y >= height)
 				break;
 			DrawRow(painter, row, {0.0f, y, width, mRowHeight}, under == row);
+			if (mPressed == row)
+				DrawPress(painter, {0.0f, y, width, mRowHeight});
 		}
 		if (bar.IsNeeded()) {
 			constexpr f32 kInset = 2.0f;
-			const bool lit = mScrolling || (IsHovered() && IsOnBar(mouse));
-			painter.Fill({width + kInset, (f32)bar.GetThumb(), theme::kScrollBar - kInset * 2.0f, (f32)bar.GetThumbLength()}, lit ? theme::kPressed : theme::kHover, theme::kScrollBar / 2.0f - kInset);
+			const Paint paint = GetThumbPaint(IsHovered() && IsOnBar(mouse), mScrolling);
+			painter.Fill({width + kInset, (f32)bar.GetThumb(), theme::kScrollBar - kInset * 2.0f, (f32)bar.GetThumbLength()}, paint, theme::kScrollBar / 2.0f - kInset);
 		}
 	}
 

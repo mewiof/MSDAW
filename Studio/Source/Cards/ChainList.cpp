@@ -85,6 +85,7 @@ namespace daw {
 		painter.Text({8.0f, 0.0f, area.w - kControls - 10.0f, area.h}, mName, {.paint = theme::kText});
 		mMeter.Draw(painter, {area.w - kMeter - 2.0f, 3.0f, kMeter, area.h - 6.0f});
 		painter.Horizontal(area.h - 1.0f, 0.0f, area.w, theme::kBorder);
+		DrawPress(painter, area);
 		if (IsDropTarget())
 			painter.Frame(area, theme::kAccent, 2.0f);
 		if (mList.mGap) {

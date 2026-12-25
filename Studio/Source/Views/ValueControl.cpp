@@ -160,7 +160,7 @@ namespace daw {
 		const f32 x = painter.GetWidth() / 2.0f;
 		const f32 y = 17.0f + radius;
 		const bool lit = IsLit();
-		painter.Text({0.0f, 0.0f, painter.GetWidth(), 15.0f}, GetLabel(), {.size = theme::kFontCaption, .paint = lit ? theme::kAccent : theme::kTextMuted}, Align::Center);
+		painter.Text({0.0f, 0.0f, painter.GetWidth(), 15.0f}, GetLabel(), {.size = theme::kFontCaption, .paint = lit ? GetAccent() : theme::kTextMuted}, Align::Center);
 
 		const auto turn = [&](f32 position) { return kFrom + (kTo - kFrom) * position; };
 		const f32 at = turn(GetPosition());
@@ -169,7 +169,7 @@ namespace daw {
 		if (!IsEnabled())
 			paint = theme::kButton;
 		else if (lit)
-			paint = theme::kAccent;
+			paint = GetAccent();
 		else if (IsHovered())
 			paint = Mix(paint, theme::kText, 0.5f);
 		painter.Arc(x, y, arc, kFrom, kTo, kRing, theme::kKnobTrack);
@@ -195,7 +195,7 @@ namespace daw {
 			const f32 to = std::max(GetOrigin(), GetPosition()) * area.w;
 			painter.Fill({from, 0.0f, std::max(to - from, 1.0f), area.h}, lit ? theme::kValueFillActive : theme::kValueFill, theme::kRadius);
 		}
-		painter.Frame(area, lit ? theme::kAccent : IsHovered() && IsEnabled() ? theme::kBorderStrong : theme::kBorder, 1.0f, theme::kRadius);
+		painter.Frame(area, lit ? GetAccent() : IsHovered() && IsEnabled() ? theme::kBorderStrong : theme::kBorder, 1.0f, theme::kRadius);
 		const TextLook look = {.size = theme::kFontCaption, .paint = IsEnabled() ? theme::kText : theme::kTextDim};
 		if (mCaption.empty()) {
 			painter.Text({3.0f, 0.0f, area.w - 6.0f, area.h}, GetText(), look, Align::Center);
@@ -210,8 +210,8 @@ namespace daw {
 		if (!Refresh())
 			return;
 		const ui::Rect area = painter.GetArea();
-		painter.Fill(area, IsHovered() ? theme::kHover : theme::kRaised, theme::kRadius);
-		painter.Frame(area, IsLit() ? theme::kAccent : theme::kBorder, 1.0f, theme::kRadius);
+		painter.Fill(area, IsEnabled() && IsPressed() ? theme::kPressed : IsHovered() ? theme::kHover : theme::kRaised, theme::kRadius);
+		painter.Frame(area, IsLit() ? GetAccent() : theme::kBorder, 1.0f, theme::kRadius);
 		painter.Text({6.0f, 0.0f, area.w - 20.0f, area.h}, GetText(), {.size = theme::kFontCaption, .paint = theme::kText});
 		painter.Icon(Icon::CaretDown, area.w - 9.0f, area.h / 2.0f, 10.0f, theme::kTextMuted);
 		DrawMarks(painter, 4.0f, 4.0f);

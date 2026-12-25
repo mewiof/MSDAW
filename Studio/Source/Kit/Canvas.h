@@ -38,6 +38,11 @@ namespace daw {
 		void SetCursor(SystemCursor cursor);
 		void SetHint(std::string_view text) { mCanvasKit.GetHint().Show(text); }
 		void KeepMouse();
+
+		// for presses that change nothing else on screen
+		void DrawPress(Painter& painter, const ui::Rect& area, Paint paint = theme::kGhostPressed) const;
+		void DrawBorder(Painter& painter) const;
+		static Paint GetThumbPaint(bool lit, bool held) { return held ? theme::kTextMuted : lit ? theme::kPressed : theme::kHover; }
 	private:
 		Vec2 ToCanvas(Vec2 screen) const;
 

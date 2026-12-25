@@ -171,12 +171,21 @@
 	background-color: var(--daw-ghost-hover);
 }
 
+.menu-link:active {
+	color: var(--daw-text);
+	background-color: var(--daw-ghost-pressed);
+}
+
 .menu-accent {
 	color: var(--daw-accent);
 }
 
 .menu-accent:hover {
 	color: var(--daw-accent-hover);
+}
+
+.menu-accent:active {
+	color: var(--daw-accent-pressed);
 }
 
 /* 2 classes to override the engine's rule */
@@ -400,6 +409,10 @@
 	background-color: var(--daw-ghost-hover);
 }
 
+.tool-button:active {
+	background-color: var(--daw-ghost-pressed);
+}
+
 .library {
 	flex-direction: column;
 	flex-shrink: 0;
@@ -418,6 +431,10 @@
 
 .rail:hover {
 	background-color: var(--daw-hover);
+}
+
+.rail:active {
+	background-color: var(--daw-pressed);
 }
 
 .library-head {
@@ -486,6 +503,10 @@
 
 .tab:hover {
 	background-color: var(--daw-ghost-hover);
+}
+
+.tab:active {
+	background-color: var(--daw-ghost-pressed);
 }
 
 .tab-on {
@@ -578,6 +599,10 @@
 
 .card-edge:hover {
 	background-color: var(--daw-ghost-hover);
+}
+
+.card-edge:active {
+	background-color: var(--daw-ghost-pressed);
 }
 
 .card-tools {
@@ -1048,6 +1073,14 @@
 	text-overflow: ellipsis;
 }
 
+.clip-chip:hover {
+	opacity: 0.85;
+}
+
+.clip-chip:active {
+	opacity: 0.7;
+}
+
 .clip-column {
 	flex-direction: column;
 	width: 150px;
@@ -1150,6 +1183,10 @@
 	align-items: center;
 	padding: 0 4px 0 12px;
 	background-color: var(--daw-header);
+}
+
+.floating-title:active {
+	background-color: var(--daw-raised);
 }
 
 .floating-body {
@@ -1279,6 +1316,10 @@
 	color: var(--daw-accent-hover);
 }
 
+.notice-link:active {
+	color: var(--daw-accent-pressed);
+}
+
 .notice-text {
 	flex-grow: 1;
 	min-height: 0;
@@ -1319,7 +1360,7 @@
 }
 
 .splitter-column:active {
-	background-color: var(--daw-accent-muted);
+	background-color: var(--daw-accent);
 }
 
 .splitter-row:hover {
@@ -1327,5 +1368,5 @@
 }
 
 .splitter-row:active {
-	background-color: var(--daw-accent-muted);
+	background-color: var(--daw-accent);
 }

@@ -22,6 +22,7 @@ namespace daw {
 			Paint paint;
 			bool selected = false;
 			bool focused = false;
+			bool held = false;
 			bool faded = false;
 			bool handles = false;
 		};

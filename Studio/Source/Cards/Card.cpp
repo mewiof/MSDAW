@@ -192,6 +192,8 @@ namespace daw {
 		if (mCard.mColor.a > 0.0f)
 			ground = Mix(ground, mCard.mColor, 0.4f);
 		painter.Fill(area, mCard.mEnabled ? ground : theme::kChrome);
+		if (mHeld)
+			DrawPress(painter, area);
 		if (!mCard.mFolded)
 			painter.Horizontal(area.h - 1.0f, 0.0f, area.w, theme::kBorder);
 

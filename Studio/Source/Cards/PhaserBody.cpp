@@ -120,7 +120,7 @@ namespace daw {
 		painter.Horizontal(handle.y, 0.0f, area.w, WithAlpha(theme::kAccent, 0.25f));
 		painter.Ring(handle.x, handle.y, 6.0f, 2.0f, IsHovered() ? theme::kAccentHover : theme::kAccent);
 		painter.PopClip();
-		painter.Frame(area, theme::kBorder, 1.0f, theme::kRadius);
+		DrawBorder(painter);
 		if (IsHovered() && !IsPressed())
 			SetHint("Left/right: frequency, up/down: feedback");
 	}

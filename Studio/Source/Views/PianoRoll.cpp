@@ -321,7 +321,7 @@ namespace daw {
 			const bool selected = mWorkspace.notes.Contains(note.id);
 			Paint paint = selected ? theme::kNoteSelected : Mix(theme::kAccentMuted, theme::kNote, (f32)note.velocity / 127.0f);
 			if (note.id == under)
-				paint = Mix(paint, theme::kText, 0.25f);
+				paint = Mix(paint, theme::kText, mHand == Part::None ? 0.25f : 0.5f);
 			const ui::Rect box(left, y + 1.0f, std::max(right - left - 1.0f, 2.0f), mRow - 2.0f);
 			painter.Fill(box, paint, theme::kRadius);
 			painter.Frame(box, selected ? theme::kText : WithAlpha(theme::kDeep, 0.6f), 1.0f, theme::kRadius);
@@ -384,6 +384,8 @@ namespace daw {
 		const f32 top = GetVelocityTop();
 		const ui::Rect lane(0.0f, top, painter.GetWidth(), kVelocities);
 		painter.Fill(lane, theme::kWell);
+		if (mHand == Part::Velocities)
+			painter.Fill(lane, theme::kGhostHover);
 		painter.Horizontal(top, 0.0f, lane.w, theme::kDivider);
 		painter.Text({5.0f, top + 4.0f, kKeys - 6.0f, 13.0f}, "Vel", {.size = theme::kFontCaption, .paint = theme::kTextMuted});
 		painter.PushClip({kKeys, top, lane.w - kKeys - kSide, kVelocities});
@@ -449,7 +451,10 @@ namespace daw {
 			for (const Note& note : GetNotes(find::SequenceByID(mDocument.Get(), layer.sequence)))
 				painter.Fill({toX(layer.zero + note.start), toY(note.pitch), std::max((f32)note.duration * across, 1.0f), std::max(down, 1.0f)}, layer.focused ? theme::kNote : WithAlpha(layer.paint, 0.8f));
 		}
-		painter.Frame({toX(mTime.beat), toY(127.0 - mScroll / mRow), (f32)GetShown() * across, GetGridArea().h / mRow * down}, theme::kSelectionStroke);
+		const ui::Rect shown(toX(mTime.beat), toY(127.0 - mScroll / mRow), (f32)GetShown() * across, GetGridArea().h / mRow * down);
+		if (mHand == Part::Map)
+			painter.Fill(shown, theme::kSelectionFill);
+		painter.Frame(shown, theme::kSelectionStroke);
 		painter.PopClip();
 		painter.Frame(map, theme::kBorderStrong, 1.0f, theme::kRadius);
 	}
@@ -469,9 +474,9 @@ namespace daw {
 			for (const f64 edge : {layer.start, layer.end})
 				painter.Fill({ToX(edge) - 1.0f, area.y, 2.0f, area.h}, layer.focused ? theme::kBorderStrong : WithAlpha(theme::kBorderStrong, 0.5f));
 		}
-		if (mHand == Part::Grid && mMoved) {
+		if (mHand == Part::Grid) {
 			const f32 left = ToX(std::min(mFromBeat, mToBeat));
-			const f32 right = ToX(std::max(mFromBeat, mToBeat));
+			const f32 right = std::max(ToX(std::max(mFromBeat, mToBeat)), left + 1.0f);
 			const f32 top = ToY(std::max(mFromPitch, mToPitch));
 			const f32 bottom = ToY(std::min(mFromPitch, mToPitch)) + mRow;
 			painter.Fill({left, top, right - left, bottom - top}, theme::kSelectionFill);
@@ -492,8 +497,8 @@ namespace daw {
 		const Vec2 mouse = GetMouse();
 		painter.Fill({0.0f, below, painter.GetWidth(), kSide}, theme::kChrome);
 		painter.Fill({area.x + area.w, area.y, kSide, below - area.y}, theme::kChrome);
-		DrawBar(painter, MakeBar(), false, below, kSide, mHand == Part::Bar || (IsHovered() && mHand == Part::None && mouse.y >= below));
-		DrawBar(painter, MakeSideBar(), true, area.x + area.w, kSide, mHand == Part::SideBar || (IsHovered() && mHand == Part::None && mouse.x >= area.x + area.w && mouse.y < below));
+		DrawBar(painter, MakeBar(), false, below, kSide, GetThumbPaint(IsHovered() && mHand == Part::None && mouse.y >= below, mHand == Part::Bar));
+		DrawBar(painter, MakeSideBar(), true, area.x + area.w, kSide, GetThumbPaint(IsHovered() && mHand == Part::None && mouse.x >= area.x + area.w && mouse.y < below, mHand == Part::SideBar));
 
 		const auto position = [&](f64 beat) { return grid::FormatPosition(beat, mDocument.Get().signature); };
 		std::string plate;
@@ -562,6 +567,8 @@ namespace daw {
 		mLast = at;
 		mFromBeat = ToSongBeat(at.x);
 		mFromPitch = ToPitch(at.y);
+		mToBeat = mFromBeat;
+		mToPitch = mFromPitch;
 		switch (hit.part) {
 		case Part::Ruler:
 			mSession.SetMarker(std::max(grid::Snap(mFromBeat, GetStep(!HasFlag(mods, KeyMod::Shift))), 0.0));

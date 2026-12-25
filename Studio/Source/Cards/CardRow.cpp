@@ -39,6 +39,7 @@ namespace daw {
 	}
 
 	void CardRow::Draw(Painter& painter) {
+		DrawPress(painter, painter.GetArea(), theme::kGhostHover);
 		if (mCards.empty())
 			painter.Text({14.0f, 0.0f, painter.GetWidth() - 20.0f, painter.GetHeight()}, mDepth == 0 ? "Drag instruments/effects here from the library" : "Drop devices here", {.paint = theme::kTextDim});
 		if (!IsDropTarget())

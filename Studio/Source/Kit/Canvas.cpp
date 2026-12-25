@@ -96,4 +96,13 @@ namespace daw {
 		if (!mClaim)
 			mClaim = mCanvasKit.GetContext().ClaimPointer(mElement, CursorMode::Wrapped);
 	}
+
+	void Canvas::DrawPress(Painter& painter, const ui::Rect& area, Paint paint) const {
+		if (IsPressed())
+			painter.Fill(area, paint);
+	}
+
+	void Canvas::DrawBorder(Painter& painter) const {
+		painter.Frame(painter.GetArea(), IsPressed() ? theme::kBorderStrong : theme::kBorder, 1.0f, theme::kRadius);
+	}
 }

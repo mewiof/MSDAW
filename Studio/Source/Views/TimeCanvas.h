@@ -39,7 +39,7 @@ namespace daw {
 		void DrawFlag(Painter& painter, const ui::Rect& area, f64 beat, Paint paint, f32 size);
 		void DrawPlayhead(Painter& painter, const ui::Rect& area) { DrawFlag(painter, area, mEngine.GetBeat(), theme::kPlayhead, 5.0f); }
 		void DrawPlate(Painter& painter, Vec2 at, std::string_view text);
-		static void DrawBar(Painter& painter, const ScrollBar& bar, bool down, f32 across, f32 thickness, bool lit);
+		static void DrawBar(Painter& painter, const ScrollBar& bar, bool down, f32 across, f32 thickness, Paint paint);
 
 		bool OnWheel(Vec2 notches, Vec2 at) override;
 		void OnPan(Vec2 distance) override;

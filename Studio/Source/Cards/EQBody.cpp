@@ -272,7 +272,7 @@ namespace daw {
 			painter.Text({handle.x - kHandle, handle.y - kHandle, kHandle * 2.0f, kHandle * 2.0f}, std::format("{}", band + 1), {.size = theme::kFontCaption, .paint = on ? theme::kTextDark : theme::kTextMuted, .weight = 600}, Align::Center);
 		}
 		painter.PopClip();
-		painter.Frame(area, theme::kBorder, 1.0f, theme::kRadius);
+		DrawBorder(painter);
 
 		if (under && (mHeld || IsHovered())) {
 			const DeviceType& type = *FindDeviceType("EQEight");

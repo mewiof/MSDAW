@@ -5,6 +5,7 @@
 #include "Session/Session.h"
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -18,7 +19,8 @@ namespace daw {
 		};
 		explicit ControlCommands(Session& session, Hooks hooks = {}) : mSession(session), mHooks(std::move(hooks)) {}
 
-		std::string Answer(const std::string& message);
+		// nullopt = ask again later (with the same message)
+		std::optional<std::string> Answer(const std::string& message);
 
 		struct Argument {
 			const char* name = "";
@@ -38,5 +40,6 @@ namespace daw {
 	private:
 		Session& mSession;
 		Hooks mHooks;
+		bool mAgain = false;
 	};
 }

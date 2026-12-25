@@ -30,7 +30,8 @@ namespace daw {
 		u16 GetPort() const { return mPort; }
 		u32 GetClientCount() const;
 
-		void Pump(const std::function<std::string(const std::string& line)>& answer);
+		// nullopt = ask again in the next Pump
+		void Pump(const std::function<std::optional<std::string>(const std::string& line)>& answer);
 	private:
 		struct Client;
 		struct Line {

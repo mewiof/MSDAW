@@ -13,8 +13,14 @@ namespace daw::test {
 			ControlCommands commands{rig.session};
 			std::string error;
 
+			std::string Answer(const std::string& message) {
+				std::optional<std::string> answer = commands.Answer(message);
+				for (; !answer; answer = commands.Answer(message))
+					rig.session.GetBackground().Drain();
+				return *answer;
+			}
 			JSONValue Ask(const std::string& method, const std::string& params = "{}") {
-				const std::string answer = commands.Answer(std::format("{{\"jsonrpc\": \"2.0\", \"id\": 7, \"method\": \"{}\", \"params\": {}}}", method, params));
+				const std::string answer = Answer(std::format("{{\"jsonrpc\": \"2.0\", \"id\": 7, \"method\": \"{}\", \"params\": {}}}", method, params));
 				EXPECT_EQ(answer.find('\n'), std::string::npos);
 				JSONValue value;
 				EXPECT_TRUE(JSONValue::Parse(answer, value)) << answer;
@@ -29,7 +35,7 @@ namespace daw::test {
 	TEST_F(ControlTest, ReportsInvalidMessages) {
 		const auto getCode = [&](const std::string& message) {
 			JSONValue value;
-			EXPECT_TRUE(JSONValue::Parse(commands.Answer(message), value));
+			EXPECT_TRUE(JSONValue::Parse(Answer(message), value));
 			return value["error"]["code"].AsInteger();
 		};
 		EXPECT_EQ(getCode("{\"id\": 1,"), -32700);
@@ -39,10 +45,10 @@ namespace daw::test {
 		EXPECT_EQ(getCode("{\"id\": 1, \"method\": \"transport.seek\", \"params\": {\"beat\": \"four\"}}"), -32602);
 		EXPECT_EQ(getCode("{\"id\": 1, \"method\": \"transport.seek\", \"params\": {\"beat\": 4, \"bar\": 1}}"), -32602);
 		EXPECT_EQ(getCode("{\"id\": 1, \"method\": \"project.undo\"}"), -32000);
-		EXPECT_EQ(commands.Answer("{\"method\": \"transport.seek\", \"params\": {\"beat\": 4}}"), "");
+		EXPECT_EQ(Answer("{\"method\": \"transport.seek\", \"params\": {\"beat\": 4}}"), "");
 		EXPECT_EQ(rig.GetDocument().view.selectionStart, 4.0);
 		EXPECT_EQ(Ask("app.info")["marker"].AsNumber(), 4.0);
-		EXPECT_NE(commands.Answer("{\"id\": \"a\", \"method\": \"app.info\"}").find("\"id\": \"a\""), std::string::npos);
+		EXPECT_NE(Answer("{\"id\": \"a\", \"method\": \"app.info\"}").find("\"id\": \"a\""), std::string::npos);
 	}
 
 	TEST_F(ControlTest, TempoIsOneStep) {
@@ -197,6 +203,30 @@ namespace daw::test {
 		EXPECT_EQ(Ask("project.get")["tracks"].At(0)["name"].AsString(), "Bass");
 	}
 
+	TEST_F(ControlTest, ChangedFilesLoadAgain) {
+		AddTrack("Bass");
+		const auto add = [&] {
+			Ask("clip.addFile", std::format("{{\"track\": \"Bass\", \"start\": 0, \"path\": \"{}\"}}", Quote(rig.folder / "Tone.wav")));
+			return error.empty() ? Ask("project.get")["tracks"].At(0)["clips"].At(0)["lengthSeconds"].AsNumber() : 0.0;
+		};
+		EXPECT_EQ(add(), 0.0);
+		rig.MakeFile("Tone.wav", 0.5);
+		EXPECT_EQ(add(), 0.5);
+		rig.MakeFile("Tone.wav", 2.0);
+		EXPECT_EQ(add(), 2.0);
+	}
+
+	TEST_F(ControlTest, ForgottenFileLoadsAgain) {
+		AddTrack("Bass");
+		rig.MakeFile("Tone.wav", 0.5);
+		const std::string message = std::format("{{\"id\": 1, \"method\": \"clip.addFile\", \"params\": {{\"track\": \"Bass\", \"start\": 0, \"path\": \"{}\"}}}}", Quote(rig.folder / "Tone.wav"));
+		EXPECT_FALSE(commands.Answer(message));
+		rig.session.GetSamples().Trim({});
+		EXPECT_FALSE(commands.Answer(message));
+		rig.session.GetBackground().Drain();
+		EXPECT_NE(commands.Answer(message).value_or("").find("\"clip\""), std::string::npos);
+	}
+
 	TEST_F(ControlTest, PluginStateRoundTripsThroughFile) {
 		const TrackID track = rig.AddTrack("Bass");
 		const DeviceID plugin = rig.AddPlugin(track, VST2("Synth"));
@@ -229,13 +259,13 @@ namespace daw::test {
 		EXPECT_EQ(error, "commands need the app's window");
 		std::vector<Command> ran;
 		ControlCommands app(rig.session, {[](Command command) { return command != Command::Undo; }, [&](Command command) { ran.push_back(command); }, [](Command command) { return command == Command::ToggleLoop; }});
-		const auto run = [&](const char* id) { return app.Answer(std::format("{{\"id\": 1, \"method\": \"app.run\", \"params\": {{\"command\": \"{}\"}}}}", id)); };
+		const auto run = [&](const char* id) { return *app.Answer(std::format("{{\"id\": 1, \"method\": \"app.run\", \"params\": {{\"command\": \"{}\"}}}}", id)); };
 		EXPECT_NE(run("add-track").find("result"), std::string::npos);
 		EXPECT_NE(run("undo").find("can't be used right now"), std::string::npos);
 		EXPECT_NE(run("sing").find("no command"), std::string::npos);
 		EXPECT_EQ(ran, std::vector<Command>{Command::AddTrack});
 		JSONValue list;
-		ASSERT_TRUE(JSONValue::Parse(app.Answer("{\"id\": 1, \"method\": \"app.commands\"}"), list));
+		ASSERT_TRUE(JSONValue::Parse(*app.Answer("{\"id\": 1, \"method\": \"app.commands\"}"), list));
 		EXPECT_EQ(list["result"].Items().size(), commands::GetAll().size());
 		for (const JSONValue& command : list["result"].Items()) {
 			EXPECT_EQ(command["enabled"].AsBool(), command["id"].AsString() != "undo");
@@ -246,9 +276,11 @@ namespace daw::test {
 	namespace {
 		class Client {
 		public:
+			using Answer = std::function<std::optional<std::string>(const std::string&)>;
+
 			explicit Client(u16 port) : mSocket(Socket::Connect(port)) { connected = (bool)mSocket; }
 			void Send(const std::string& text) { mSocket.Send(text); }
-			std::string Read(ControlServer& server, usize lines, const std::function<std::string(const std::string&)>& answer) {
+			std::string Read(ControlServer& server, usize lines, const Answer& answer) {
 				std::string text;
 				usize found = 0;
 				std::vector<char> buffer(1 << 16);
@@ -335,6 +367,17 @@ namespace daw::test {
 		for (u32 i = 0; i < 1000 && heard.size() < 26; ++i)
 			server.Pump(answer);
 		EXPECT_EQ(heard, "abcdefghijklmnopqrstuvwxyz");
+	}
+
+	TEST(ControlServer, AsksAgainInOrder) {
+		ControlServer server;
+		ASSERT_TRUE(server.Start(0));
+		Client client(server.GetPort());
+		client.Send("{slow}\n{next}\n");
+		u32 asked = 0;
+		const auto answer = [&](const std::string& line) { return line == "{slow}" && ++asked < 3 ? std::nullopt : std::optional(line + "!"); };
+		EXPECT_EQ(client.Read(server, 2, answer), "{slow}!\n{next}!\n");
+		EXPECT_EQ(asked, 3u);
 	}
 
 	TEST(ControlServer, StopsImmediately) {

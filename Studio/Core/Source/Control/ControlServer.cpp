@@ -154,7 +154,7 @@ namespace daw {
 		std::erase_if(mClients, [&](const std::shared_ptr<Client>& client) { return std::ranges::find(closed, client) != closed.end(); });
 	}
 
-	void ControlServer::Pump(const std::function<std::string(const std::string& line)>& answer) {
+	void ControlServer::Pump(const std::function<std::optional<std::string>(const std::string& line)>& answer) {
 		if (!IsRunning() || mPumping)
 			return;
 		mPumping = true;
@@ -162,9 +162,14 @@ namespace daw {
 		auto until = start;
 		do {
 			if (std::optional<Line> line = Take()) {
-				const std::string text = answer(line->text);
-				if (!text.empty() && !line->client->leave)
-					line->client->unsent += text + "\n";
+				const std::optional<std::string> text = answer(line->text);
+				if (!text) {
+					const std::lock_guard lock(mMutex);
+					mLines.push_front(std::move(*line));
+					break;
+				}
+				if (!text->empty() && !line->client->leave)
+					line->client->unsent += *text + "\n";
 				until = std::min(std::chrono::steady_clock::now() + kPatience, start + kLongest);
 			} else if (until > start) {
 				// a timed wait can take 15 ms on Windows

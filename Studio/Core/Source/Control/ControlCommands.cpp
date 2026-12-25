@@ -20,6 +20,8 @@ namespace daw {
 		const Hooks& hooks;
 		const JSONValue& in;
 		JSONWriter& out;
+		bool again = false;
+		bool waits = false;
 
 		Document& GetDocument() { return session.GetDocument(); }
 		const Project& Get() { return session.GetDocument().Get(); }
@@ -527,7 +529,13 @@ namespace daw {
 			if (!edits::AcceptsClips(*track))
 				return Status::Error("groups/the master can't have clips");
 			const std::filesystem::path path = MakeAbsolute(TextPath(call.in["path"].AsString()));
-			const SampleStore::Entry& entry = call.session.GetSamples().Load(PathText(path));
+			SampleStore& samples = call.session.GetSamples();
+			if (!call.again)
+				samples.Refresh(PathText(path));
+			const SampleStore::Entry& entry = samples.Request(PathText(path));
+			call.waits = samples.IsLoading(PathText(path));
+			if (call.waits)
+				return {};
 			if (!entry.sample)
 				return Status::Error(entry.error);
 			AudioClip audio;
@@ -922,7 +930,7 @@ namespace daw {
 		}
 	}
 
-	std::string ControlCommands::Answer(const std::string& message) {
+	std::optional<std::string> ControlCommands::Answer(const std::string& message) {
 		JSONValue request;
 		if (const Status status = JSONValue::Parse(message, request); !status)
 			return MakeError({}, -32700, status.message);
@@ -938,10 +946,13 @@ namespace daw {
 			return MakeError(id, -32602, wrong);
 
 		JSONWriter result(true);
-		Call call = {mSession, mHooks, request["params"], result};
+		Call call = {mSession, mHooks, request["params"], result, mAgain};
 		const Status status = method->run(call);
+		mAgain = call.waits;
+		if (call.waits)
+			return std::nullopt;
 		if (id.GetKind() == JSONValue::Kind::Null)
-			return {};
+			return std::string();
 		if (!status)
 			return MakeError(id, -32000, status.message);
 		JSONWriter out(true);

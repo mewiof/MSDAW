@@ -23,6 +23,13 @@ namespace daw::test {
 				count += entry.is_regular_file();
 			return count;
 		}
+
+		void WriteCopy(SessionRig& rig) {
+			rig.seconds += Recovery::kInterval;
+			rig.Tick(5);
+			rig.session.GetBackground().Drain();
+			rig.Tick();
+		}
 	}
 
 	HIDDEN_TEST(RecoveryTest, RestoresUnsavedWork) {
@@ -82,6 +89,22 @@ namespace daw::test {
 		rig.session.New();
 		rig.session.GetBackground().Drain();
 		EXPECT_EQ(Count(rig.folder / "Recovery"), 0u);
+	}
+
+	TEST(RecoveryTest, NumberAloneIsNotTheSameApp) {
+		SessionRig rig({}, [](const std::filesystem::path& folder) {
+			std::filesystem::create_directories(folder / "Recovery");
+			for (const std::string& name : {std::format("{}-1.msdaw", GetProcessNumber()), std::string("Notes.msdaw")})
+				EXPECT_TRUE(SaveProject(folder / "Recovery" / name, *MakeProject(), {}));
+		});
+		EXPECT_EQ(rig.session.GetRecovery().Find().size(), 1u);
+		rig.AddTrack();
+		WriteCopy(rig);
+		WriteCopy(rig);
+		EXPECT_EQ(Count(rig.folder / "Recovery"), 4u);
+		rig.session.New();
+		EXPECT_EQ(Count(rig.folder / "Recovery"), 2u);
+		EXPECT_EQ(rig.session.GetRecovery().Find().size(), 1u);
 	}
 
 	TEST(LoadGuardTest, CrashedPluginIsNotReloaded) {

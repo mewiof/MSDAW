@@ -2,6 +2,7 @@
 #include "Base/File.h"
 #include "Base/JSON.h"
 #include "Base/Notices.h"
+#include "Base/Process.h"
 #include "Base/Queue.h"
 #include "Base/Text.h"
 #include "Model/Pitch.h"
@@ -190,6 +191,14 @@ namespace daw {
 		EXPECT_EQ(GetTemporaryPath("a/Song.msdaw"), std::filesystem::path("a/Song.msda~"));
 		EXPECT_EQ(GetTemporaryPath("a/Song~"), std::filesystem::path("a/Song_"));
 		std::filesystem::remove_all(folder);
+	}
+
+	TEST(Process, HasStart) {
+		const u64 start = GetProcessStart(GetProcessNumber());
+		EXPECT_NE(start, 0u);
+		EXPECT_EQ(GetProcessStart(GetProcessNumber()), start);
+		EXPECT_EQ(GetProcessStart(0xFFFFFFF0), 0u);
+		EXPECT_TRUE(IsProcessRunning(GetProcessNumber()));
 	}
 
 	TEST(Queue, KeepsOrderBetweenThreads) {

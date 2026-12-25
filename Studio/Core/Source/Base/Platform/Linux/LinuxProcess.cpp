@@ -2,9 +2,11 @@
 
 #include <unistd.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <sstream>
 
 namespace daw {
 	std::vector<std::string> GetProcessArguments() {
@@ -22,12 +24,25 @@ namespace daw {
 	}
 
 	bool IsProcessRunning(u32 number) {
-		// PIDs get reused, compare programs
 		const auto getProgram = [](const std::string& process) {
 			std::error_code error;
 			return std::filesystem::read_symlink(std::format("/proc/{}/exe", process), error).filename().native();
 		};
 		const std::string own = getProgram("self");
 		return !own.empty() && getProgram(std::to_string(number)).starts_with(own);
+	}
+
+	u64 GetProcessStart(u32 number) {
+		std::ifstream file(std::format("/proc/{}/stat", number));
+		std::string text;
+		std::getline(file, text);
+		// the program's name can have spaces, 19 fields between it + the start
+		std::istringstream fields(text.substr(std::min(text.rfind(')'), text.size())));
+		std::string skipped;
+		for (u32 i = 0; i < 20; ++i)
+			fields >> skipped;
+		u64 start = 0;
+		fields >> start;
+		return start;
 	}
 }

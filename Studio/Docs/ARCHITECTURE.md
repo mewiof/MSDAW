@@ -139,7 +139,7 @@ JSON (see [FORMAT.md](FORMAT.md)), written to a temp file (name not longer than 
 
 The app folder is `%APPDATA%/MSDAW` on Windows, `$XDG_CONFIG_HOME/MSDAW` or `~/.config/MSDAW` on Linux. Has `Settings.json`, the plugin catalog, recovery copies, renders of unsaved projects.
 
-Recovery copies are written once per 30 s while there are unsaved changes (not during a drag/an export/plugin loads), never to the project file.
+Recovery copies are written once per 30 s while there are unsaved changes (not during a drag/an export/plugin loads), never to the project file. Named by process number + start time (numbers get reused).
 
 ## 6. Plugins
 

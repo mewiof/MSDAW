@@ -36,7 +36,7 @@ namespace daw {
 	}
 
 	std::filesystem::path Recovery::GetFile() const {
-		return mFolder / std::format("{}.msdaw", GetProcessNumber());
+		return mFolder / std::format("{}-{}.msdaw", GetProcessNumber(), GetProcessStart(GetProcessNumber()));
 	}
 
 	std::filesystem::path Recovery::GetNote(const std::filesystem::path& file) {
@@ -44,13 +44,24 @@ namespace daw {
 		return note.replace_extension(".json");
 	}
 
+	bool Recovery::IsLeftBehind(const std::filesystem::path& file) {
+		const std::string name = PathText(file.stem());
+		const char* end = name.data() + name.size();
+		u32 process = 0;
+		u64 start = 0;
+		const std::from_chars_result number = std::from_chars(name.data(), end, process);
+		if (file.extension() != ".msdaw" || number.ec != std::errc())
+			return false;
+		// older versions wrote no start time
+		const bool dated = number.ptr != end && std::from_chars(number.ptr + 1, end, start).ec == std::errc();
+		return dated ? GetProcessStart(process) != start : !IsProcessRunning(process);
+	}
+
 	std::vector<Recovery::Copy> Recovery::Find() const {
 		std::vector<Copy> copies;
 		std::error_code error;
 		for (const auto& entry : std::filesystem::directory_iterator(mFolder, error)) {
-			const std::string name = PathText(entry.path().stem());
-			u32 process = 0;
-			if (entry.path().extension() != ".msdaw" || std::from_chars(name.data(), name.data() + name.size(), process).ec != std::errc() || IsProcessRunning(process))
+			if (!IsLeftBehind(entry.path()))
 				continue;
 			Copy copy;
 			copy.file = entry.path();

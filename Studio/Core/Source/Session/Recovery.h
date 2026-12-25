@@ -32,6 +32,7 @@ namespace daw {
 	private:
 		std::filesystem::path GetFile() const;
 		static std::filesystem::path GetNote(const std::filesystem::path& file);
+		static bool IsLeftBehind(const std::filesystem::path& file);
 		bool IsStale(const Device& device);
 		void Write();
 		void DropRestored();

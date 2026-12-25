@@ -61,7 +61,7 @@ Priority: modulator > macro > automation > knob.
 
 ### 3.3 Time
 
-`TempoMap` turns the tempo + its curve into a piecewise map with an inverse. A tempo change during playback preserves the beat.
+`TempoMap` turns the tempo + its curve into a piecewise map with an inverse. A tempo change during playback preserves the beat. While the tempo is automated, the BPM knob shows the map's value at the playhead + refuses edits.
 
 1 time signature per project. Tempo can be automated, but not by macros/modulators (the map must be known ahead of time).
 

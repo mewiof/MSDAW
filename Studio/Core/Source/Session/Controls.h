@@ -24,8 +24,8 @@ namespace daw {
 		std::optional<f64> Parse(const ParamRef& param, const std::string& text) const;
 
 		f64 GetValue(const ParamRef& param) const;
-		f64 GetLive(const ParamRef& param) const { return mEngine.GetDriven(param).value_or(GetValue(param)); }
-		ParamDriver GetDriver(const ParamRef& param) const { return mEngine.GetDriver(param); }
+		f64 GetLive(const ParamRef& param) const;
+		ParamDriver GetDriver(const ParamRef& param) const;
 
 		bool Drag(const void* owner, const ParamRef& param, f64 value);
 		bool Set(const ParamRef& param, f64 value, bool wheel = false);
@@ -49,6 +49,7 @@ namespace daw {
 			const PluginParam& GetInfo() const { return instance->GetParams()[index]; }
 		};
 		PluginKnob FindKnob(const ParamRef& param) const;
+		bool IsTempoAutomated(const ParamRef& param) const;
 		bool Prepare(const ParamRef& param);
 		std::vector<Turn> Prepare(const std::vector<Turn>& turns);
 

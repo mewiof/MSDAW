@@ -63,7 +63,7 @@ namespace daw {
 	}
 
 	void ValueControl::SayTaken() {
-		mStudio.Say(std::format("{} is controlled by a {}", GetLabel(), mDriver == ParamDriver::Macro ? "macro" : "modulator"));
+		mStudio.Say(std::format("{} is controlled by {}", GetLabel(), mDriver == ParamDriver::Macro ? "a macro" : mDriver == ParamDriver::Modulator ? "a modulator" : "automation"));
 	}
 
 	void ValueControl::OnPress(Vec2 at) {
@@ -79,19 +79,18 @@ namespace daw {
 	void ValueControl::OnDrag(Vec2 at) {
 		if (!mHeld || (!mMoving && std::abs(at.y - mLast.y) < 2.0f))
 			return;
-		if (!mMoving) {
-			mMoving = true;
+		const bool first = !std::exchange(mMoving, true);
+		if (first) {
 			mLast = at;
 			KeepMouse();
-			if (IsTaken())
-				SayTaken();
 			if (mDriver == ParamDriver::Automation)
 				mHand = params::ToPosition(mSource->GetSpec(), mSource->GetLive());
 		}
 		const f64 speed = HasFlag(GetMods(), KeyMod::Shift) ? 0.1 : 1.0;
 		mHand = std::clamp(mHand + (f64)(mLast.y - at.y) / kTravel * speed, 0.0, 1.0);
 		mLast = at;
-		mSource->Drag(this, params::FromPosition(mSource->GetSpec(), mHand));
+		if (!mSource->Drag(this, params::FromPosition(mSource->GetSpec(), mHand)) && first)
+			SayTaken();
 	}
 
 	void ValueControl::OnRelease() {
@@ -138,7 +137,10 @@ namespace daw {
 		items.push_back(type);
 		ui::Widgets::MenuItem reset;
 		reset.label = "Reset to Default";
-		reset.onSelect = [this] { mSource->Reset(); };
+		reset.onSelect = [this] {
+			if (!mSource->Reset())
+				SayTaken();
+		};
 		items.push_back(reset);
 		mSource->FillMenu(items);
 		if (onMenu)

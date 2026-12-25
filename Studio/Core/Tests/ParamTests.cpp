@@ -121,4 +121,29 @@ namespace daw::test {
 		EXPECT_DOUBLE_EQ(controls.Parse(cutoff, "25").value_or(-1.0), 0.25);
 		EXPECT_DOUBLE_EQ(controls.Parse(cutoff, "200").value_or(-1.0), 1.0);
 	}
+
+	TEST(TempoKnob, ShowsAutomatedTempo) {
+		SessionRig rig;
+		rig.AddTrack();
+		Controls& controls = rig.session.GetControls();
+		const ParamRef tempo = {rig.Get().master->id, (ParamKey)MixerParam::BPM, "BPM"};
+		EXPECT_TRUE(controls.Set(tempo, 90.0));
+		EXPECT_EQ(controls.GetLive(tempo), 90.0);
+		EXPECT_EQ(controls.GetDriver(tempo), ParamDriver::None);
+		rig.Apply([&](Draft& draft) {
+			edits::AddPoint(draft, tempo, 0.0, 100.0);
+			edits::AddPoint(draft, tempo, 4.0, 200.0);
+		});
+		rig.session.SetMarker(2.0);
+		rig.Tick(3);
+		EXPECT_NEAR(controls.GetLive(tempo), 150.0, 1e-6);
+		EXPECT_EQ(controls.GetDriver(tempo), ParamDriver::Automation);
+		const usize step = rig.GetStep();
+		EXPECT_FALSE(controls.Set(tempo, 60.0));
+		EXPECT_FALSE(controls.Drag(this, tempo, 60.0));
+		EXPECT_EQ(rig.GetStep(), step);
+		EXPECT_EQ(rig.Get().bpm, 90.0);
+		rig.Apply([&](Draft& draft) { edits::ClearCurve(draft, tempo); });
+		EXPECT_TRUE(controls.Set(tempo, 60.0));
+	}
 }

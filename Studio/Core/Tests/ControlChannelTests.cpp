@@ -45,6 +45,19 @@ namespace daw::test {
 		EXPECT_NE(commands.Answer("{\"id\": \"a\", \"method\": \"app.info\"}").find("\"id\": \"a\""), std::string::npos);
 	}
 
+	TEST_F(ControlTest, TempoIsOneStep) {
+		const usize step = rig.GetStep();
+		Ask("transport.tempo", "{\"bpm\": 90, \"numerator\": 3}");
+		EXPECT_EQ(rig.GetStep(), step + 1);
+		EXPECT_EQ(rig.Get().bpm, 90.0);
+		EXPECT_EQ(rig.Get().signature, (TimeSignature{3, 4}));
+		Ask("automation.set", "{\"owner\": \"Master\", \"parameter\": \"BPM\", \"points\": [{\"beat\": 0, \"value\": 150}]}");
+		ASSERT_EQ(error, "");
+		Ask("transport.tempo", "{\"bpm\": 100}");
+		EXPECT_EQ(error, "the tempo is automated (see automation.set)");
+		EXPECT_EQ(rig.Get().bpm, 90.0);
+	}
+
 	TEST_F(ControlTest, ListsMethods) {
 		std::set<std::string> names;
 		const JSONValue methods = Ask("rpc.methods");

@@ -418,13 +418,16 @@ namespace daw {
 		}
 
 		Status SetTempo(Call& call) {
-			if (call.Has("bpm") && !call.session.GetControls().Set({call.Get().master->id, (ParamKey)MixerParam::BPM, "BPM"}, std::clamp(call.in["bpm"].AsNumber(), kMinBPM, kMaxBPM)))
-				return Status::Error("the tempo can't be changed right now");
 			const i64 numerator = call.in["numerator"].AsInteger(call.Get().signature.numerator);
 			const i64 denominator = call.in["denominator"].AsInteger(call.Get().signature.denominator);
 			if (numerator < 1 || numerator > 32 || denominator < 1 || denominator > 32 || (denominator & (denominator - 1)) != 0)
 				return Status::Error("unsupported time signature");
-			call.GetDocument().Apply("Time Signature", [&](Draft& draft) {
+			const ParamRef tempo = {call.Get().master->id, (ParamKey)MixerParam::BPM, "BPM"};
+			if (call.Has("bpm") && call.session.GetControls().GetDriver(tempo) != ParamDriver::None)
+				return Status::Error("the tempo is automated (see automation.set)");
+			call.GetDocument().Apply(call.Has("bpm") ? "Change Tempo" : "Time Signature", [&](Draft& draft) {
+				if (call.Has("bpm"))
+					edits::SetParam(draft, tempo, call.in["bpm"].AsNumber());
 				if (call.Has("numerator") || call.Has("denominator"))
 					draft.EditProject().signature = {(u32)numerator, (u32)denominator};
 			});

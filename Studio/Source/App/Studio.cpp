@@ -307,7 +307,8 @@ namespace daw {
 			return;
 		const f64 beat = (mTaps.back() - mTaps.front()) / (f64)(mTaps.size() - 1);
 		const f64 bpm = std::round(60.0 / beat * 2.0) / 2.0;
-		mSession.GetControls().Set({GetProject().master->id, (ParamKey)MixerParam::BPM, "BPM"}, bpm, true);
+		if (!mSession.GetControls().Set({GetProject().master->id, (ParamKey)MixerParam::BPM, "BPM"}, bpm, true))
+			Say("BPM is controlled by automation");
 	}
 
 	ui::Widgets::MenuItem Studio::MakeItem(Command command, bool separated) {

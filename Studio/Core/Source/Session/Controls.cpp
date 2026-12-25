@@ -106,7 +106,25 @@ namespace daw {
 		return knob ? knob.instance->GetValue(knob.index) : 0.0;
 	}
 
+	bool Controls::IsTempoAutomated(const ParamRef& param) const {
+		const Track& master = *mDocument.Get().master;
+		return param.owner == OwnerID(master.id) && param.key == (ParamKey)MixerParam::BPM && find::CurveByKey(master.curves, param.key);
+	}
+
+	f64 Controls::GetLive(const ParamRef& param) const {
+		if (IsTempoAutomated(param))
+			return MakeTempoMap(mDocument.Get()).GetBPM(mEngine.GetBeat());
+		const std::optional<f64> driven = mEngine.GetDriven(param);
+		return driven ? *driven : GetValue(param);
+	}
+
+	ParamDriver Controls::GetDriver(const ParamRef& param) const {
+		return IsTempoAutomated(param) ? ParamDriver::Automation : mEngine.GetDriver(param);
+	}
+
 	bool Controls::Prepare(const ParamRef& param) {
+		if (IsTempoAutomated(param))
+			return false;
 		switch (mEngine.GetDriver(param)) {
 		case ParamDriver::Macro:
 		case ParamDriver::Modulator:

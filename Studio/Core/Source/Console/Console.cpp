@@ -41,13 +41,12 @@ namespace daw::console {
 			std::printf("MSDAWConsole <command>\n");
 			for (const Command& entry : kCommands)
 				std::printf("  %s %s\n      %s\n", entry.name.data(), entry.usage, entry.about);
-			return arguments.empty() || arguments[0] == "--help" ? 0 : 2;
+			return arguments.empty() || arguments[0] == "--help" ? 0 : kWrongUsage;
 		}
 		const Arguments rest = Arguments(arguments).subspan(1);
-		if (rest.size() < command->needed) {
+		const int code = rest.size() < command->needed ? kWrongUsage : command->run(rest);
+		if (code == kWrongUsage)
 			std::printf("usage: %s %s\n", command->name.data(), command->usage);
-			return 2;
-		}
-		return command->run(rest);
+		return code;
 	}
 }

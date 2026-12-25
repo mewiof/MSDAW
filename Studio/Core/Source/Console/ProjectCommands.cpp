@@ -9,7 +9,6 @@
 
 #include <chrono>
 #include <cstdio>
-#include <cstdlib>
 #include <iostream>
 #include <map>
 #include <optional>
@@ -18,6 +17,24 @@
 
 namespace daw::console {
 	namespace {
+		struct Range {
+			f64 start = 0.0;
+			f64 end = 0.0;
+
+			bool IsWhole() const { return start == 0.0 && end == 0.0; }
+		};
+
+		std::optional<Range> ReadRange(Arguments fields) {
+			if (fields.empty())
+				return Range();
+			const std::optional<f64> start = ReadNumber<f64>(fields[0]);
+			const std::optional<f64> end = fields.size() > 1 ? ReadNumber<f64>(fields[1]) : std::nullopt;
+			if (!start || !end || *start < 0.0)
+				return std::nullopt;
+			const Range range = {*start, *end};
+			return range.IsWhole() || *end > *start ? std::optional(range) : std::nullopt;
+		}
+
 		class Workshop {
 		public:
 			explicit Workshop(std::optional<u32> helpers) : mSession({GetAppFolder(), {}, helpers, true}) {}
@@ -40,13 +57,13 @@ namespace daw::console {
 				return true;
 			}
 
-			Status Render(const std::string& path, f64 start, f64 end) {
+			Status Render(const std::string& path, const Range& range) {
 				Exporter::Settings settings;
 				settings.path = TextPath(path);
 				settings.format = WaveFormat::PCM16;
 				settings.dither = false;
-				settings.start = end > start ? start : 0.0;
-				settings.end = end > start ? end : edits::GetContentEnd(Get()) + Session::kExportTailBeats;
+				settings.start = range.start;
+				settings.end = range.IsWhole() ? edits::GetContentEnd(Get()) + Session::kExportTailBeats : range.end;
 				settings.sampleRate = kSampleRate;
 				if (const Status status = mSession.StartExport(std::move(settings)); !status)
 					return status;
@@ -92,19 +109,19 @@ namespace daw::console {
 			sWorkshop = new Workshop(helpers);
 			return *sWorkshop;
 		}
-
-		i32 ToInt(const std::string& text) { return std::atoi(text.c_str()); }
-		f64 ToNumber(const std::string& text) { return std::strtod(text.c_str(), nullptr); }
 	}
 
 	int Render(Arguments arguments) {
+		const std::optional<Range> range = ReadRange(arguments.subspan(2));
+		if (!range)
+			return kWrongUsage;
 		Workshop& workshop = MakeWorkshop({});
 		if (!workshop.Open(arguments[0])) {
 			std::printf("could not open %s\n", arguments[0].c_str());
 			return 1;
 		}
 		std::printf("loaded %u tracks\n", workshop.CountTracks());
-		const Status status = workshop.Render(arguments[1], arguments.size() > 2 ? ToNumber(arguments[2]) : 0.0, arguments.size() > 3 ? ToNumber(arguments[3]) : 0.0);
+		const Status status = workshop.Render(arguments[1], *range);
 		if (!status) {
 			std::printf("render failed: %s\n", status.message.c_str());
 			return 1;
@@ -157,15 +174,25 @@ namespace daw::console {
 			Document& GetDocument() { return mWorkshop.GetSession().GetDocument(); }
 			PluginInstance* FindPlugin(const Device& device) { return mWorkshop.GetSession().GetPlugins().Find(device.id); }
 
+			const Track* FindTrack(const std::string& text) {
+				const std::optional<i32> index = ReadNumber<i32>(text);
+				return index ? mWorkshop.FindTrack(*index) : nullptr;
+			}
+
+			static usize ReadIndex(const std::string& text) {
+				const std::optional<u32> index = ReadNumber<u32>(text);
+				return index ? *index : (usize)-1;
+			}
+
 			const Device* FindDevice(const std::string& track, const std::string& path) {
-				const Track* host = mWorkshop.FindTrack(ToInt(track));
+				const Track* host = FindTrack(track);
 				if (!host)
 					return nullptr;
 				const std::vector<Ref<Device>>* devices = &host->devices;
 				for (usize at = 0;;) {
 					const auto next = [&] {
 						const usize end = std::min(path.find('.', at), path.size());
-						const usize index = (usize)std::max(ToInt(path.substr(at, end - at)), 0);
+						const usize index = ReadIndex(path.substr(at, end - at));
 						at = end + 1;
 						return index;
 					};
@@ -183,7 +210,7 @@ namespace daw::console {
 			}
 
 			std::optional<ParamRef> FindParam(const Device& device, const std::string& text) {
-				const usize index = (usize)std::max(ToInt(text), 0);
+				const usize index = ReadIndex(text);
 				if (const PluginInstance* plugin = FindPlugin(device))
 					return index < plugin->GetParamCount() ? std::optional(ParamRef{device.id, plugin->GetParams()[index].key, plugin->GetParams()[index].name}) : std::nullopt;
 				return index < device.values.size() ? std::optional(ParamRef{device.id, (ParamKey)index, {}}) : std::nullopt;
@@ -194,9 +221,10 @@ namespace daw::console {
 			bool Set(Arguments fields) {
 				const Device* device = FindDevice(fields[0], fields[1]);
 				const std::optional<ParamRef> param = device ? FindParam(*device, fields[2]) : std::nullopt;
-				if (!param)
+				const std::optional<f64> value = ReadNumber<f64>(fields[3]);
+				if (!param || !value)
 					return false;
-				GetDocument().Amend([&](Draft& draft) { edits::SetParam(draft, *param, ToNumber(fields[3])); });
+				GetDocument().Amend([&](Draft& draft) { edits::SetParam(draft, *param, *value); });
 				return true;
 			}
 
@@ -237,16 +265,22 @@ namespace daw::console {
 			}
 
 			bool Mute(Arguments fields) {
-				const Track* track = mWorkshop.FindTrack(ToInt(fields[0]));
-				if (!track)
+				const Track* track = FindTrack(fields[0]);
+				const std::optional<i32> on = ReadNumber<i32>(fields[1]);
+				if (!track || !on)
 					return false;
-				GetDocument().Amend([&, id = track->id](Draft& draft) { draft.EditTrack(id)->mixer.mute = ToInt(fields[1]) != 0; });
+				GetDocument().Amend([&, id = track->id](Draft& draft) { draft.EditTrack(id)->mixer.mute = *on != 0; });
 				return true;
 			}
 
 			bool SetCurve(Arguments fields) {
-				const Track* track = mWorkshop.FindTrack(ToInt(fields[0]));
-				if (!track)
+				const Track* track = FindTrack(fields[0]);
+				std::vector<f64> numbers;
+				for (const std::string& field : fields.subspan(2)) {
+					if (const std::optional<f64> number = ReadNumber<f64>(field))
+						numbers.push_back(*number);
+				}
+				if (!track || numbers.size() != fields.size() - 2 || numbers.size() % 2 != 0)
 					return false;
 				std::map<DeviceID, std::vector<PluginParamName>> names;
 				const std::optional<ParamRef> param = FindParamByName(*track, fields[1], [&](DeviceID id) -> const std::vector<PluginParamName>* {
@@ -262,14 +296,17 @@ namespace daw::console {
 					return false;
 				GetDocument().Amend([&](Draft& draft) {
 					edits::ClearCurve(draft, *param);
-					for (usize i = 2; i + 1 < fields.size(); i += 2)
-						edits::AddPoint(draft, *param, ToNumber(fields[i]), ToNumber(fields[i + 1]));
+					for (usize i = 0; i < numbers.size(); i += 2)
+						edits::AddPoint(draft, *param, numbers[i], numbers[i + 1]);
 				});
 				return true;
 			}
 
 			bool Render(Arguments fields) {
-				const Status status = mWorkshop.Render(fields[0], ToNumber(fields[1]), ToNumber(fields[2]));
+				const std::optional<Range> range = ReadRange(fields.subspan(1));
+				if (!range)
+					return false;
+				const Status status = mWorkshop.Render(fields[0], *range);
 				if (!status)
 					std::fprintf(stderr, "%s\n", status.message.c_str());
 				return status.ok;

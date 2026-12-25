@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 #include <sstream>
 #include <vector>
 
@@ -108,18 +107,21 @@ namespace daw::console {
 	}
 
 	int Sweep(Arguments arguments) {
+		const std::optional<u32> index = ReadNumber<u32>(arguments[2]);
+		const std::optional<u32> steps = ReadNumber<u32>(arguments[3]);
+		if (!index || !steps)
+			return kWrongUsage;
 		const std::shared_ptr<PluginInstance> plugin = Open(arguments[0], arguments[1]);
 		if (!plugin)
 			return 1;
-		const u32 index = (u32)std::strtoul(arguments[2].c_str(), nullptr, 10);
-		const u32 steps = std::max((u32)std::strtoul(arguments[3].c_str(), nullptr, 10), 1u);
-		if (index >= plugin->GetParamCount()) {
+		if (*index >= plugin->GetParamCount()) {
 			std::printf("it has %u parameters\n", plugin->GetParamCount());
 			return 1;
 		}
-		for (u32 i = 0; i <= steps; ++i) {
-			const f64 value = (f64)i / steps;
-			std::printf("%.6f\t%s\n", value, plugin->Probe(index, value).c_str());
+		const u32 last = std::max(*steps, 1u);
+		for (u32 i = 0; i <= last; ++i) {
+			const f64 value = (f64)i / last;
+			std::printf("%.6f\t%s\n", value, plugin->Probe(*index, value).c_str());
 		}
 		return 0;
 	}
@@ -148,15 +150,18 @@ namespace daw::console {
 	}
 
 	int Probe(Arguments arguments) {
+		const std::optional<u32> stateFirst = ReadNumber<u32>(arguments[4]);
+		const std::optional<u32> pitch = ReadNumber<u32>(arguments[5]);
+		if (!stateFirst || !pitch || *pitch > 127)
+			return kWrongUsage;
 		PluginState state;
 		const bool hasState = arguments[2] != "-";
 		if (hasState && !ReadState(arguments[2], state))
 			return 1;
-		const bool stateFirst = std::atoi(arguments[4].c_str()) != 0;
-		const std::shared_ptr<PluginInstance> plugin = Open(arguments[0], arguments[1], hasState && stateFirst ? &state : nullptr);
+		const std::shared_ptr<PluginInstance> plugin = Open(arguments[0], arguments[1], hasState && *stateFirst ? &state : nullptr);
 		if (!plugin)
 			return 1;
-		if (hasState && !stateFirst)
+		if (hasState && !*stateFirst)
 			(void)plugin->LoadState(state);
 
 		WaveWriter writer;
@@ -165,9 +170,8 @@ namespace daw::console {
 			return 1;
 		}
 		constexpr u32 kBlocks = (u32)(2.0 * kSampleRate) / kOldBlock;
-		const u8 pitch = (u8)std::clamp(std::atoi(arguments[5].c_str()), 0, 127);
-		const MIDIEvent on = MIDIEvent::NoteOn(0, pitch, 100, 0);
-		const MIDIEvent off = MIDIEvent::NoteOff(0, pitch, 0);
+		const MIDIEvent on = MIDIEvent::NoteOn(0, (u8)*pitch, 100, 0);
+		const MIDIEvent off = MIDIEvent::NoteOff(0, (u8)*pitch, 0);
 		Runner runner(*plugin, true);
 		f64 sum = 0.0;
 		for (u32 i = 0; i < kBlocks * 2; ++i) {

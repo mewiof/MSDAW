@@ -108,6 +108,17 @@ namespace daw::test {
 		shell.Run({"--render", project, shell.GetPath("part.wav"), "1", "1.5"});
 		ASSERT_TRUE(LoadSample(shell.folder / "part.wav", sample));
 		EXPECT_EQ(sample.left.size(), 12000u);
+		using Words = std::vector<std::string>;
+		for (const Words& range : {Words{"4"}, Words{"4", "2"}, Words{"-4", "4"}, Words{"one", "two"}, Words{"1", "2x"}, Words{"nan", "4"}}) {
+			Words words = {"--render", project, shell.GetPath("wrong.wav")};
+			words.insert(words.end(), range.begin(), range.end());
+			EXPECT_EQ(shell.Run(words), "usage: --render <project> <out.wav> [startBeat endBeat]\n") << range[0];
+			EXPECT_EQ(shell.code, 2u) << range[0];
+		}
+		EXPECT_FALSE(std::filesystem::exists(shell.folder / "wrong.wav"));
+		shell.Run({"--render", project, shell.GetPath("whole.wav"), "0", "0"});
+		ASSERT_TRUE(LoadSample(shell.folder / "whole.wav", sample));
+		EXPECT_EQ(sample.left.size(), 6u * 24000u);
 
 		EXPECT_EQ(shell.Run({"--render", shell.GetPath("none.msdaw"), shell.GetPath("none.wav")}), "could not open " + shell.GetPath("none.msdaw") + "\n");
 		EXPECT_EQ(shell.code, 1u);
@@ -151,9 +162,16 @@ namespace daw::test {
 			"set\t0\t0.3.0\t1\t1\n"
 			"curve\t0\tNothing\t0\t0\n"
 			"dance\n"
+			"set\t0\t0.0.0\t1\tloud\n"
+			"set\tbass\t0.0.0\t1\t1\n"
+			"set\t0\t0.x.0\t1\t1\n"
+			"set\t0\t0.0.0\t-1\t1\n"
+			"mute\t0\toff\n"
+			"curve\t0\tTone\t0\t0.4\t2\n"
+			"render\t" + file("f.wav") + "\t2\t1\n"
 			"quit\n"
 			"text\t0\t0.0.0\t1\n");
-		EXPECT_EQ(output, "err\nok\nok\nok\nok\n=100.0\nok\nok\nok\nok\nok\nok\nok\nok\nerr\nerr\nerr\nerr\n");
+		EXPECT_EQ(output, "err\nok\nok\nok\nok\n=100.0\nok\nok\nok\nok\nok\nok\nok\nok\nerr\nerr\nerr\nerr\nerr\nerr\nerr\nerr\nerr\nerr\nerr\n");
 		EXPECT_FALSE(std::filesystem::exists(rig.folder / "early.wav"));
 		EXPECT_NEAR(level("a.wav"), 0.05f, 0.0001f);
 		EXPECT_NEAR(level("b.wav"), 0.1f, 0.0001f);

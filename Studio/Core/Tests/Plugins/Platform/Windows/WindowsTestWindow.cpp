@@ -11,7 +11,9 @@ static HMODULE GetModule() {
 }
 
 void* OpenTestWindow(void* parent, int width, int height) {
-	return CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE, 0, 0, width, height, (HWND)parent, nullptr, GetModule(), nullptr);
+	const HWND window = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE, 0, 0, width, height, (HWND)parent, nullptr, GetModule(), nullptr);
+	SetWindowPos(window, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+	return window;
 }
 
 void ResizeTestWindow(void* window, int width, int height) {

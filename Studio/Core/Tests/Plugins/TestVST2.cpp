@@ -252,6 +252,7 @@ TEST_EXPORT void TestDo(TestPluginAct act, std::int32_t index, double value) {
 	case TestPluginAct::Shuffle:
 	case TestPluginAct::Touch:
 	case TestPluginAct::OnlySide:
+	case TestPluginAct::AddField:
 		break;
 	case TestPluginAct::Resize:
 		plugin.rect = {0, 0, (i16)value, (i16)index};

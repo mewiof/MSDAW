@@ -85,6 +85,7 @@ enum class TestPluginAct : std::int32_t {
 	Thump,
 	Nag,
 	OnlySide,
+	AddField
 };
 
 using TestPluginGetLog = TestPluginLog* (*)();

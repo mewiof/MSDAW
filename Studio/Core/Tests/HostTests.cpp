@@ -9,6 +9,7 @@
 #include "Stage.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstring>
 
@@ -788,6 +789,20 @@ namespace daw::test {
 			EXPECT_EQ(rig.log->scale, 0.0f);
 			EXPECT_EQ(rig.plugin->GetWindow()->GetScale(), 1.0f);
 		});
+	}
+
+	HIDDEN_TEST(VST3HostTest, WindowIgnoresTextFields) {
+		HostRig rig("TestVST3.vst3");
+		ASSERT_TRUE(rig.plugin->OpenEditor({}));
+		PumpMessages();
+		rig.Do(TestPluginAct::AddField, 80, 20.0);
+		// Linux waits after a resize
+		for (u32 i = 0; i < 30; ++i) {
+			PumpMessages();
+			rig.plugin->IdleEditor();
+			std::this_thread::sleep_for(std::chrono::milliseconds(20));
+		}
+		EXPECT_EQ(rig.plugin->GetWindow()->GetSize(), (std::array<i32, 2>{320, 160}));
 	}
 
 	TEST(VST3HostTest, LastValueOfBlockApplies) {

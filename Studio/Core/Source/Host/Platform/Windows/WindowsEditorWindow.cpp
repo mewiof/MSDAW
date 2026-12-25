@@ -52,10 +52,12 @@ namespace daw {
 		bool native = true;
 		bool placed = false;
 		bool dragged = false;
+		HWND view = nullptr;
 		std::bitset<256> keys = {};
 
 		static LRESULT CALLBACK Dispatch(HWND handle, UINT message, WPARAM first, LPARAM second);
 		LRESULT OnMessage(UINT message, WPARAM first, LPARAM second);
+		HWND FindView();
 		void ReleaseKeys();
 	};
 
@@ -160,6 +162,7 @@ namespace daw {
 	void EditorWindow::Show() {
 		if (!mState->handle)
 			return;
+		mState->FindView();
 		{
 			const DPIScope scope(mState->handle);
 			RECT rect = {};
@@ -200,9 +203,9 @@ namespace daw {
 		if (!mState->handle || mState->dragged || IsIconic(mState->handle) || IsZoomed(mState->handle))
 			return;
 		const DPIScope scope(mState->handle);
-		const HWND child = GetWindow(mState->handle, GW_CHILD);
+		const HWND view = mState->FindView();
 		RECT rect = {};
-		if (!child || !GetClientRect(child, &rect) || rect.right <= 0 || rect.bottom <= 0)
+		if (!view || !GetClientRect(view, &rect) || rect.right <= 0 || rect.bottom <= 0)
 			return;
 		const std::array<i32, 2> size = GetSize();
 		if (std::abs(size[0] - (i32)rect.right) > 1 || std::abs(size[1] - (i32)rect.bottom) > 1)
@@ -216,6 +219,13 @@ namespace daw {
 			GetWindowRect(mState->handle, &rect);
 		}
 		return {(i32)rect.left, (i32)rect.top};
+	}
+
+	// text fields/tooltips can be children too, the view is the oldest
+	HWND EditorWindow::State::FindView() {
+		if (!view || GetParent(view) != handle)
+			view = GetWindow(handle, GW_CHILD);
+		return view;
 	}
 
 	// a key up goes to the window with the focus

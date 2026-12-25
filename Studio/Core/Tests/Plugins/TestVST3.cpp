@@ -285,6 +285,7 @@ namespace {
 		tresult PLUGIN_API isPlatformTypeSupported(FIDString type) override { return std::strcmp(type, SMTG_OS_LINUX ? kPlatformTypeX11EmbedWindowID : kPlatformTypeHWND) == 0 ? kResultTrue : kResultFalse; }
 		tresult PLUGIN_API attached(void* parent, FIDString) override {
 			++sLog.editorsOpened;
+			mParent = parent;
 			mChild = OpenTestWindow(parent, mSize.getWidth(), mSize.getHeight());
 			return mChild ? kResultOk : kResultFalse;
 		}
@@ -292,7 +293,9 @@ namespace {
 			++sLog.editorsClosed;
 			if (mFrame)
 				++sLog.mistakes;
+			CloseTestWindow(mField);
 			CloseTestWindow(mChild);
+			mField = nullptr;
 			mChild = nullptr;
 			return kResultOk;
 		}
@@ -332,10 +335,13 @@ namespace {
 			if (mFrame)
 				mFrame->resizeView(this, &size);
 		}
+		void AddField(int32 width, int32 height) { mField = OpenTestWindow(mParent, width, height); }
 	private:
 		ViewRect mSize{0, 0, 320, 160};
 		IPlugFrame* mFrame = nullptr;
+		void* mParent = nullptr;
 		void* mChild = nullptr;
+		void* mField = nullptr;
 	};
 
 	class Controller final : public U::Implements<U::Directly<IEditController, IConnectionPoint, IMidiMapping, IUnitInfo>, U::Indirectly<IPluginBase>> {
@@ -503,6 +509,9 @@ namespace {
 			case TestPluginAct::OnlySide:
 				Component::sOnlySide = true;
 				mHandler->restartComponent(kIoChanged);
+				break;
+			case TestPluginAct::AddField:
+				mView->AddField(index, (int32)value);
 				break;
 			}
 		}

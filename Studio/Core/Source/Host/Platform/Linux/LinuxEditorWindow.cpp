@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace daw {
@@ -149,8 +150,12 @@ namespace daw {
 		::Window handle = 0;
 		std::array<i32, 2> size = {400, 300};
 		std::array<i32, 2> refused = {};
-		::Window child = 0;
-		std::array<i32, 2> childSize = {};
+		struct Child {
+			::Window window = 0;
+			std::array<i32, 2> size = {};
+		};
+		std::vector<Child> children = {};
+		::Window view = 0;
 		bool resizable = false;
 		bool placed = false;
 		unsigned long request = 0;
@@ -166,8 +171,9 @@ namespace daw {
 		void OnKey(const XKeyEvent& event);
 		void ReleaseKeys();
 		void OnFocus(const XFocusChangeEvent& event);
-		void Embed(::Window window, i32 width, i32 height);
-		void SendToChild(long message) const { sDesktop->Send(child, child, "_XEMBED", {CurrentTime, message, 0, (long)handle, 0}); }
+		void RemoveChild(::Window window);
+		void EmbedView();
+		void SendToView(long message) const { sDesktop->Send(view, view, "_XEMBED", {CurrentTime, message, 0, (long)handle, 0}); }
 		void WriteHints() const;
 		void Resize(i32 width, i32 height);
 	};
@@ -189,23 +195,27 @@ namespace daw {
 			OnMessage(event.xclient);
 			break;
 		case ConfigureNotify:
-			if (event.xconfigure.window == handle)
+			if (event.xconfigure.window == handle) {
 				OnResize(event.xconfigure);
-			else if (event.xconfigure.window == child)
-				childSize = {event.xconfigure.width, event.xconfigure.height};
+			} else if (const auto child = std::ranges::find(children, event.xconfigure.window, &Child::window); child != children.end()) {
+				child->size = {event.xconfigure.width, event.xconfigure.height};
+				EmbedView();
+			}
 			break;
 		case CreateNotify:
-			Embed(event.xcreatewindow.window, event.xcreatewindow.width, event.xcreatewindow.height);
+			children.push_back({event.xcreatewindow.window, {event.xcreatewindow.width, event.xcreatewindow.height}});
+			EmbedView();
 			break;
 		case ReparentNotify:
+			RemoveChild(event.xreparent.window);
 			if (event.xreparent.window != handle && event.xreparent.parent == handle) {
 				const Rect rect = sDesktop->GetRect(event.xreparent.window);
-				Embed(event.xreparent.window, rect.width, rect.height);
+				children.push_back({event.xreparent.window, {rect.width, rect.height}});
+				EmbedView();
 			}
 			break;
 		case DestroyNotify:
-			if (event.xdestroywindow.window == child)
-				child = 0;
+			RemoveChild(event.xdestroywindow.window);
 			break;
 		case FocusIn:
 		case FocusOut:
@@ -278,21 +288,29 @@ namespace daw {
 			if (TranslateKey(key) != 0)
 				sDesktop->x.XGrabKey(sDesktop->display, (int)key, AnyModifier, handle, False, GrabModeAsync, GrabModeAsync);
 		}
-		if (!child || event.detail == NotifyInferior)
+		if (!view || event.detail == NotifyInferior)
 			return;
-		SendToChild(event.type == FocusIn ? kActivated : kDeactivated);
-		SendToChild(event.type == FocusIn ? kFocusIn : kFocusOut);
+		SendToView(event.type == FocusIn ? kActivated : kDeactivated);
+		SendToView(event.type == FocusIn ? kFocusIn : kFocusOut);
 	}
 
-	void EditorWindow::State::Embed(::Window window, i32 width, i32 height) {
-		if (child && (width <= 1 || height <= 1))
+	void EditorWindow::State::RemoveChild(::Window window) {
+		if (std::erase_if(children, [&](const Child& child) { return child.window == window; }) > 0)
+			EmbedView();
+	}
+
+	// text fields/tooltips can be children too, the view is the oldest with a size
+	void EditorWindow::State::EmbedView() {
+		auto found = std::ranges::find_if(children, [](const Child& child) { return child.size[0] > 1 && child.size[1] > 1; });
+		if (found == children.end())
+			found = children.begin();
+		const ::Window wanted = found != children.end() ? found->window : 0;
+		if (std::exchange(view, wanted) == wanted || !wanted)
 			return;
-		child = window;
-		childSize = {width, height};
-		SendToChild(kEmbedded);
-		const std::vector<long> info = sDesktop->ReadLongs(child, "_XEMBED_INFO", 2);
+		SendToView(kEmbedded);
+		const std::vector<long> info = sDesktop->ReadLongs(view, "_XEMBED_INFO", 2);
 		if (info.size() == 2 && (info[1] & 1) != 0)
-			sDesktop->x.XMapWindow(sDesktop->display, child);
+			sDesktop->x.XMapWindow(sDesktop->display, view);
 	}
 
 	void EditorWindow::State::WriteHints() const {
@@ -431,10 +449,12 @@ namespace daw {
 
 	void EditorWindow::FollowChild() {
 		const State& state = *mState;
-		if (!state.child || Clock::now() - state.resized < kRest)
+		const auto view = std::ranges::find(state.children, state.view, &State::Child::window);
+		if (view == state.children.end() || Clock::now() - state.resized < kRest)
 			return;
-		if (std::abs(state.size[0] - state.childSize[0]) > 1 || std::abs(state.size[1] - state.childSize[1]) > 1)
-			Resize(state.childSize[0], state.childSize[1]);
+		const auto [width, height] = view->size;
+		if (std::abs(state.size[0] - width) > 1 || std::abs(state.size[1] - height) > 1)
+			Resize(width, height);
 	}
 
 	std::array<i32, 2> EditorWindow::GetPosition() const {

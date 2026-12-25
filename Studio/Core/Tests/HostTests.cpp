@@ -605,6 +605,13 @@ namespace daw::test {
 		EXPECT_FLOAT_EQ(rig.Run(1).left[10], 0.125f);
 	}
 
+	TEST(VST3HostTest, NoteInputDoesntMakeInstrument) {
+		EXPECT_TRUE(HostRig("TestVST3.vst3", kSynthID).plugin->GetRef().instrument);
+		HostRig rig("TestVST3.vst3");
+		EXPECT_FALSE(rig.plugin->GetRef().instrument);
+		EXPECT_TRUE(rig.plugin->HasNoteInput());
+	}
+
 	TEST(VST3HostTest, NotesKeepIDs) {
 		HostRig rig("TestVST3.vst3");
 		rig.Run(1, {MIDIEvent::NoteOn(0, 60, 100, 41), MIDIEvent::NoteOn(10, 60, 100, 42), MIDIEvent::NoteOff(20, 60, 41)});

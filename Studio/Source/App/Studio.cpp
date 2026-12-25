@@ -54,7 +54,7 @@ namespace daw {
 		UpdateControl();
 
 		const Track* track = find::TrackByID(GetProject(), mWorkspace.GetTrack(GetProject()));
-		mLive.Update(track && find::HasInstrument(track->devices) ? track->id : TrackID(), mSeconds);
+		mLive.Update(track && (find::HasInstrument(track->devices) || mSession.GetPlugins().TakesNotes(track->devices)) ? track->id : TrackID(), mSeconds);
 
 		mSession.SetEditorSettings({GetNativeWindow(), mPreferences.nativeEditors, [this](const EditorKey& key) {
 			if (key.down)

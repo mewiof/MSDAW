@@ -171,7 +171,9 @@ namespace daw {
 		mRef.name = !name.empty() ? name : PathText(path.stem());
 		mRef.instrument = (mEffect->flags & vst2::kEffectIsSynth) != 0 || Call(vst2::EffectOpcode::GetCategory) == vst2::kCategorySynth;
 		mHasEditor = (mEffect->flags & vst2::kEffectHasEditor) != 0;
-		mHasNoteOutput = Call(vst2::EffectOpcode::CanDo, 0, 0, (void*)"sendVstMidiEvent") > 0 || Call(vst2::EffectOpcode::CanDo, 0, 0, (void*)"sendVstEvents") > 0;
+		const auto canDo = [&](const char* capability) { return Call(vst2::EffectOpcode::CanDo, 0, 0, (void*)capability) > 0; };
+		mHasNoteInput = mRef.instrument || canDo("receiveVstMidiEvent") || canDo("receiveVstEvents");
+		mHasNoteOutput = canDo("sendVstMidiEvent") || canDo("sendVstEvents");
 		mEventList.resize(offsetof(vst2::Events, events) + kEventCapacity * sizeof(vst2::Event*));
 		SizeBuffers();
 		ReadParams();

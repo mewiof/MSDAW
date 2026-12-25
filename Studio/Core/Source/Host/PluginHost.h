@@ -47,6 +47,7 @@ namespace daw {
 		PluginInstance* Find(DeviceID device) const;
 		State GetState(DeviceID device) const;
 		const std::string& GetError(DeviceID device) const;
+		bool TakesNotes(const std::vector<Ref<Device>>& devices) const;
 		void Retry(DeviceID device);
 		void RetryMissing();
 

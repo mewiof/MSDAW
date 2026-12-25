@@ -242,6 +242,18 @@ namespace daw::test {
 		EXPECT_EQ(log.sideActive, 0);
 	}
 
+	TEST(PluginHostTest, FindsDevicesTakingNotes) {
+		HostSong stage;
+		const TrackID keys = stage.song.AddTrack();
+		const TrackID sound = stage.song.AddTrack();
+		stage.Add(keys, "TestVST3.vst3");
+		stage.Add(sound, VST2("TestVST2"));
+		EXPECT_FALSE(stage.host.TakesNotes(stage.song.GetTrack(keys).devices));
+		stage.Settle();
+		EXPECT_TRUE(stage.host.TakesNotes(stage.song.GetTrack(keys).devices));
+		EXPECT_FALSE(stage.host.TakesNotes(stage.song.GetTrack(sound).devices));
+	}
+
 	HIDDEN_TEST(PluginHostTest, WindowsShowDrivenValues) {
 		HostSong stage;
 		const DeviceID device = stage.Add(stage.song.AddTrack(), "TestVST3.vst3");

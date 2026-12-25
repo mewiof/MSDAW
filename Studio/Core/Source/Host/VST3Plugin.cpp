@@ -150,7 +150,6 @@ namespace daw {
 			};
 			Buses mInputs;
 			Buses mOutputs;
-			bool mTakesNotes = false;
 			bool mListens = false;
 			vst3::ParameterChanges mChanges;
 			vst3::ParameterChanges mMadeChanges;
@@ -221,7 +220,7 @@ namespace daw {
 			// createView is the only real check (slow in some plugins)
 			mHasEditor = true;
 		}
-		mRef.instrument = entry->info.ref.instrument || mComponent->getBusCount(vst::kEvent, vst::kInput) > 0 || (mComponent->getBusCount(vst::kAudio, vst::kInput) == 0 && mComponent->getBusCount(vst::kAudio, vst::kOutput) > 0);
+		mRef.instrument = entry->info.ref.instrument || (mComponent->getBusCount(vst::kAudio, vst::kInput) == 0 && mComponent->getBusCount(vst::kAudio, vst::kOutput) > 0);
 		mHasNoteOutput = mComponent->getBusCount(vst::kEvent, vst::kOutput) > 0;
 		mHasAudioOutput = mComponent->getBusCount(vst::kAudio, vst::kOutput) > 0;
 		ReadParams();
@@ -429,7 +428,7 @@ namespace daw {
 			for (sdk::int32 i = 0; i < mComponent->getBusCount(vst::kEvent, direction); ++i)
 				mComponent->activateBus(vst::kEvent, direction, i, true);
 		}
-		mTakesNotes = mComponent->getBusCount(vst::kEvent, vst::kInput) > 0;
+		mHasNoteInput = mComponent->getBusCount(vst::kEvent, vst::kInput) > 0;
 		mHasSidechain = mInputs.side >= 0;
 	}
 
@@ -540,7 +539,7 @@ namespace daw {
 	}
 
 	void VST3Plugin::AddNote(const MIDIEvent& event, u32 frame) {
-		if (!mTakesNotes)
+		if (!mHasNoteInput)
 			return;
 		vst::Event out = {};
 		out.sampleOffset = (sdk::int32)frame;

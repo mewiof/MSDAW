@@ -58,6 +58,7 @@ namespace daw {
 
 		const PluginRef& GetRef() const { return mRef; }
 		const std::vector<PluginParam>& GetParams() const { return mParams; }
+		bool HasNoteInput() const { return mHasNoteInput; }
 		bool HasNoteOutput() const { return mHasNoteOutput; }
 		bool HasAudioOutput() const { return mHasAudioOutput; }
 		bool HasSidechain() const { return mHasSidechain; }
@@ -129,6 +130,7 @@ namespace daw {
 		virtual void Run(ProcessContext& context) = 0;
 
 		PluginRef mRef;
+		bool mHasNoteInput = false;
 		bool mHasNoteOutput = false;
 		bool mHasAudioOutput = false;
 		bool mHasSidechain = false;

@@ -246,6 +246,15 @@ namespace daw {
 		return slot ? slot->error : kNone;
 	}
 
+	bool PluginHost::TakesNotes(const std::vector<Ref<Device>>& devices) const {
+		bool takes = false;
+		find::ForEachDevice(devices, [&](const Device& device) {
+			const PluginInstance* instance = Find(device.id);
+			takes |= instance && instance->HasNoteInput();
+		});
+		return takes;
+	}
+
 	void PluginHost::Show(DeviceID device, ParamKey key, f64 value) {
 		const auto found = mSlots.find(device);
 		if (found == mSlots.end() || !found->second.instance || found->second.instance->AppliesEdits())

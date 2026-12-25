@@ -7,6 +7,7 @@
 #include <charconv>
 #include <cmath>
 #include <format>
+#include <optional>
 
 namespace daw {
 	namespace params {
@@ -47,24 +48,29 @@ namespace daw {
 			return spec.bipolar ? ToPosition(spec, 0.0) : 0.0;
 		}
 
+		static std::string FormatNumber(f64 value, i32 decimals, bool sign = false) {
+			std::string text = std::format("{:+.{}f}", value, decimals);
+			if (text.find_first_of("123456789") == std::string::npos)
+				text.front() = '+';
+			return sign || text.front() == '-' ? text : text.substr(1);
+		}
+
 		std::string Format(const ParamSpec& spec, f64 value) {
 			switch (spec.unit) {
 			case ParamUnit::Percent:
-				return std::format("{:.0f}%", value);
+				return FormatNumber(value, 0) + "%";
 			case ParamUnit::Decibels:
-				return value > -70.0 ? std::format("{:+.1f} dB", value) : "-inf dB";
+				return value > -70.0 ? FormatNumber(value, 1, true) + " dB" : "-inf dB";
 			case ParamUnit::Hertz:
-				if (value >= 1000.0)
-					return std::format("{:.2f} kHz", value / 1000.0);
-				return value >= 10.0 ? std::format("{:.1f} Hz", value) : std::format("{:.2f} Hz", value);
+				if (value >= 999.95)
+					return FormatNumber(value / 1000.0, 2) + " kHz";
+				return FormatNumber(value, value >= 9.995 ? 1 : 2) + " Hz";
 			case ParamUnit::Milliseconds:
-				if (value >= 100.0)
-					return std::format("{:.0f} ms", value);
-				return value >= 10.0 ? std::format("{:.1f} ms", value) : std::format("{:.2f} ms", value);
+				return FormatNumber(value, value >= 99.95 ? 0 : value >= 9.995 ? 1 : 2) + " ms";
 			case ParamUnit::Degrees:
-				return std::format("{:.0f}\u00b0", value);
+				return FormatNumber(value, 0) + "\u00b0";
 			case ParamUnit::Count:
-				return std::format("{:.0f}", value);
+				return FormatNumber(value, 0);
 			case ParamUnit::Choice: {
 				const usize index = (usize)std::max(0.0, std::round(value));
 				return index < spec.choices.size() ? spec.choices[index] : std::string();
@@ -74,7 +80,31 @@ namespace daw {
 			case ParamUnit::None:
 				break;
 			}
-			return std::format("{:.2f}", value);
+			return FormatNumber(value, 2);
+		}
+
+		static std::optional<f64> FindFactor(ParamUnit unit, std::string_view text) {
+			struct Suffix {
+				ParamUnit unit;
+				std::string_view text;
+				f64 factor;
+			};
+			static constexpr Suffix kSuffixes[] = {
+				{ParamUnit::Percent, "%", 1.0},
+				{ParamUnit::Decibels, "dB", 1.0},
+				{ParamUnit::Hertz, "Hz", 1.0},
+				{ParamUnit::Hertz, "kHz", 1000.0},
+				{ParamUnit::Hertz, "k", 1000.0},
+				{ParamUnit::Milliseconds, "ms", 1.0},
+				{ParamUnit::Milliseconds, "s", 1000.0},
+				{ParamUnit::Milliseconds, "sec", 1000.0},
+				{ParamUnit::Degrees, "\u00b0", 1.0},
+				{ParamUnit::Degrees, "deg", 1.0}};
+			const auto found = std::ranges::find_if(kSuffixes, [&](const Suffix& suffix) { return suffix.unit == unit && EqualsNoCase(suffix.text, text); });
+			if (found != std::end(kSuffixes))
+				return found->factor;
+			// views add text to plain numbers ("3 st")
+			return text.empty() || unit == ParamUnit::None || unit == ParamUnit::Count ? std::optional(1.0) : std::nullopt;
 		}
 
 		bool Parse(const ParamSpec& spec, std::string_view text, f64& out) {
@@ -101,14 +131,15 @@ namespace daw {
 			const char* end = number.data() + number.size();
 			f64 value = 0.0;
 			const std::from_chars_result result = std::from_chars(begin, end, value);
-			if (result.ec != std::errc())
+			if (result.ec != std::errc() || !std::isfinite(value))
 				return false;
-			const std::string_view unit = Trim({result.ptr, (usize)(end - result.ptr)});
-			if (spec.unit == ParamUnit::Hertz && !unit.empty() && (unit[0] == 'k' || unit[0] == 'K'))
-				value *= 1000.0;
-			if (spec.unit == ParamUnit::Milliseconds && EqualsNoCase(unit, "s"))
-				value *= 1000.0;
-			out = Clamp(spec, value);
+			// 1,000 = 1000 or 1
+			if (const usize comma = text.find(','); comma != std::string_view::npos && result.ptr == number.data() + comma + 4 && std::abs(value) >= 1.0)
+				return false;
+			const std::optional<f64> factor = FindFactor(spec.unit, Trim({result.ptr, (usize)(end - result.ptr)}));
+			if (!factor)
+				return false;
+			out = Clamp(spec, value * *factor);
 			return true;
 		}
 	}

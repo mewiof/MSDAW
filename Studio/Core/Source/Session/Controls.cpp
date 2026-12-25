@@ -103,8 +103,9 @@ namespace daw {
 		}
 		ParamSpec percent;
 		percent.unit = ParamUnit::Percent;
+		percent.maximum = 100.0;
 		f64 value = 0.0;
-		return params::Parse(percent, text, value) ? std::optional(value) : std::nullopt;
+		return params::Parse(percent, text, value) ? std::optional(value / 100.0) : std::nullopt;
 	}
 
 	f64 Controls::GetValue(const ParamRef& param) const {

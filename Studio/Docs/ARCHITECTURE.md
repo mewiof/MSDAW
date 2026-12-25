@@ -135,7 +135,7 @@ Only `AudioEngine` clamps the output. Float exports can exceed full scale.
 
 ## 5. Files
 
-JSON (see [FORMAT.md](FORMAT.md)), written to a temp file -> renamed. Legacy `.msdaw` files are read-only (saving asks for a new name).
+JSON (see [FORMAT.md](FORMAT.md)), written to a temp file (name not longer than the target's) -> renamed. On Windows another app can have the old file open (virus scanner, sync) -> the rename is repeated for up to 1 s. Legacy `.msdaw` files are read-only (saving asks for a new name).
 
 The app folder is `%APPDATA%/MSDAW` on Windows, `$XDG_CONFIG_HOME/MSDAW` or `~/.config/MSDAW` on Linux. Has `Settings.json`, the plugin catalog, recovery copies, renders of unsaved projects.
 

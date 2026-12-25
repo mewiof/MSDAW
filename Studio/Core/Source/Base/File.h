@@ -12,6 +12,9 @@ namespace daw {
 	Status ReadFile(const std::filesystem::path& path, std::string& out);
 
 	Status WriteFileAtomic(const std::filesystem::path& path, std::string_view data);
+	std::filesystem::path GetTemporaryPath(const std::filesystem::path& path);
+	// can wait 1 s (virus scanners/cloud sync open files for a moment)
+	bool MoveOver(const std::filesystem::path& from, const std::filesystem::path& to);
 
 	std::FILE* OpenToWrite(const std::filesystem::path& path);
 

@@ -8,7 +8,7 @@ Both project formats use `.msdaw`. Files starting with `{` are JSON projects, fi
 
 ## 1. Project (version 1)
 
-UTF-8 JSON with tabs, shortest round-trip form for numbers. Written to `<name>.saving` in the same folder -> renamed.
+UTF-8 JSON with tabs, shortest round-trip form for numbers. Written to a temp file in the same folder (same name, last character `~`) -> renamed.
 
 Fields with a default value aren't written (except device values). Readers ignore unknown fields, clamp values to the valid range + report skipped things. Files with a higher version aren't opened.
 

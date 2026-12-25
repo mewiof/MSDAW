@@ -165,6 +165,18 @@ namespace daw {
 		std::filesystem::remove_all(folder);
 	}
 
+	TEST(File, LongestPathsCanBeWritten) {
+		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "msdaw-long";
+		std::filesystem::create_directories(folder);
+		const usize used = folder.native().size() + 1;
+		const std::filesystem::path path = folder / (std::string(259 - used - 4, 'n') + ".txt");
+		const Status status = WriteFileAtomic(path, "x");
+		EXPECT_TRUE(status) << status.message;
+		EXPECT_EQ(GetTemporaryPath("a/Song.msdaw"), std::filesystem::path("a/Song.msda~"));
+		EXPECT_EQ(GetTemporaryPath("a/Song~"), std::filesystem::path("a/Song_"));
+		std::filesystem::remove_all(folder);
+	}
+
 	TEST(Queue, KeepsOrderBetweenThreads) {
 		RingQueue<u32, 64> queue;
 		constexpr u32 kCount = 200000;

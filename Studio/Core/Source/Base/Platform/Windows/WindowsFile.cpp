@@ -65,9 +65,19 @@ namespace daw {
 		return {};
 	}
 
+	bool MoveOver(const std::filesystem::path& from, const std::filesystem::path& to) {
+		constexpr u32 kPauses = 20;
+		for (u32 i = 0; !MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH); ++i) {
+			const DWORD code = GetLastError();
+			if (i == kPauses || (code != ERROR_ACCESS_DENIED && code != ERROR_SHARING_VIOLATION))
+				return false;
+			Sleep(50);
+		}
+		return true;
+	}
+
 	Status WriteFileAtomic(const std::filesystem::path& path, std::string_view data) {
-		std::filesystem::path temporary = path;
-		temporary += L".saving";
+		const std::filesystem::path temporary = GetTemporaryPath(path);
 		{
 			Handle file(CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
 			if (!file)
@@ -87,7 +97,7 @@ namespace daw {
 				return Status::Error("Can't write " + PathText(path) + ": " + reason);
 			}
 		}
-		if (!MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+		if (!MoveOver(temporary, path)) {
 			const std::string reason = LastErrorText();
 			DeleteFileW(temporary.c_str());
 			return Status::Error("Can't replace " + PathText(path) + ": " + reason);

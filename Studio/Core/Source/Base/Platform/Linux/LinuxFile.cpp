@@ -64,14 +64,17 @@ namespace daw {
 		return {};
 	}
 
+	bool MoveOver(const std::filesystem::path& from, const std::filesystem::path& to) {
+		return rename(from.c_str(), to.c_str()) == 0;
+	}
+
 	Status WriteFileAtomic(const std::filesystem::path& path, std::string_view data) {
 		std::error_code error;
 		// a rename would replace the link
 		std::filesystem::path target = std::filesystem::is_symlink(path, error) ? std::filesystem::canonical(path, error) : path;
 		if (target.empty())
 			target = path;
-		std::filesystem::path temporary = target;
-		temporary += ".saving";
+		const std::filesystem::path temporary = GetTemporaryPath(target);
 		const auto fail = [&](const char* what) {
 			const std::string reason = LastErrorText();
 			unlink(temporary.c_str());
@@ -94,7 +97,7 @@ namespace daw {
 			if (fsync(file.Get()) != 0)
 				return fail("Can't write ");
 		}
-		if (rename(temporary.c_str(), target.c_str()) != 0)
+		if (!MoveOver(temporary, target))
 			return fail("Can't replace ");
 		if (const Handle folder(open(target.has_parent_path() ? target.parent_path().c_str() : ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC)); folder)
 			fsync(folder.Get());

@@ -25,8 +25,7 @@ namespace daw {
 
 	Status WaveWriter::Open(const std::filesystem::path& path, u32 rate, WaveFormat format, bool dither) {
 		mPath = path;
-		mTemporary = path;
-		mTemporary += ".saving";
+		mTemporary = GetTemporaryPath(path);
 		mRate = rate;
 		mFormat = format;
 		mDither = dither && format == WaveFormat::PCM16;
@@ -108,13 +107,10 @@ namespace daw {
 		const bool failed = std::ferror(mFile) != 0;
 		const bool closed = std::fclose(mFile) == 0;
 		mFile = nullptr;
+		if (!failed && closed && MoveOver(mTemporary, mPath))
+			return {};
 		std::error_code error;
-		if (!failed && closed)
-			std::filesystem::rename(mTemporary, mPath, error);
-		if (failed || !closed || error) {
-			std::filesystem::remove(mTemporary, error);
-			return Status::Error("Can't write " + PathText(mPath));
-		}
-		return {};
+		std::filesystem::remove(mTemporary, error);
+		return Status::Error("Can't write " + PathText(mPath));
 	}
 }

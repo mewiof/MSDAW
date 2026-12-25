@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 #include <cerrno>
+#include <vector>
 
 namespace daw {
 	namespace {
@@ -21,6 +22,15 @@ namespace daw {
 
 		int MakeSocket() {
 			return socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, IPPROTO_TCP);
+		}
+
+		template <typename Call>
+		i64 GetCount(Call&& call) {
+			ssize_t count = 0;
+			do {
+				count = call();
+			} while (count < 0 && errno == EINTR);
+			return count >= 0 ? count : errno == EAGAIN || errno == EWOULDBLOCK ? 0 : -1;
 		}
 	}
 
@@ -45,6 +55,13 @@ namespace daw {
 		return connect((int)socket.mHandle, (const sockaddr*)&address, sizeof(address)) == 0 ? std::move(socket) : Socket();
 	}
 
+	void Socket::Wait(std::span<const Socket* const> sockets, u32 milliseconds) {
+		std::vector<pollfd> polls;
+		for (const Socket* socket : sockets)
+			polls.push_back({(int)socket->mHandle, POLLIN, 0});
+		poll(polls.data(), polls.size(), (int)milliseconds);
+	}
+
 	u16 Socket::GetPort() const {
 		sockaddr_in address = {};
 		socklen_t size = sizeof(address);
@@ -58,31 +75,23 @@ namespace daw {
 	}
 
 	Socket Socket::Accept() const {
-		Socket socket(accept4((int)mHandle, nullptr, nullptr, SOCK_CLOEXEC));
+		Socket socket(accept4((int)mHandle, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK));
 		const int now = 1;
-		const timeval longest = {2, 0};
 		setsockopt((int)socket.mHandle, IPPROTO_TCP, TCP_NODELAY, &now, sizeof(now));
-		setsockopt((int)socket.mHandle, SOL_SOCKET, SO_SNDTIMEO, &longest, sizeof(longest));
 		return socket;
 	}
 
 	i64 Socket::Receive(std::span<char> out) const {
-		ssize_t count = 0;
-		do {
-			count = recv((int)mHandle, out.data(), out.size(), 0);
-		} while (count < 0 && errno == EINTR);
-		return count;
+		bool closed = false;
+		const i64 count = GetCount([&] {
+			const ssize_t got = recv((int)mHandle, out.data(), out.size(), 0);
+			closed = got == 0;
+			return got;
+		});
+		return closed ? -1 : count;
 	}
 
-	bool Socket::Send(std::string_view text) const {
-		while (!text.empty()) {
-			const ssize_t sent = send((int)mHandle, text.data(), text.size(), MSG_NOSIGNAL);
-			if (sent < 0 && errno == EINTR)
-				continue;
-			if (sent <= 0)
-				return false;
-			text.remove_prefix((usize)sent);
-		}
-		return true;
+	i64 Socket::Send(std::string_view text) const {
+		return GetCount([&] { return send((int)mHandle, text.data(), text.size(), MSG_NOSIGNAL); });
 	}
 }

@@ -250,15 +250,20 @@ namespace daw::test {
 			void Send(const std::string& text) { mSocket.Send(text); }
 			std::string Read(ControlServer& server, usize lines, const std::function<std::string(const std::string&)>& answer) {
 				std::string text;
-				for (u32 i = 0; i < 200 && !closed && (usize)std::ranges::count(text, '\n') < lines; ++i) {
+				usize found = 0;
+				std::vector<char> buffer(1 << 16);
+				for (u32 idle = 0; idle < 200 && !closed && found < lines;) {
 					server.Pump(answer);
-					if (!mSocket.IsReadable(20))
+					if (!mSocket.IsReadable(20)) {
+						++idle;
 						continue;
-					char buffer[4096];
+					}
 					const i64 count = mSocket.Receive(buffer);
 					closed = count <= 0;
-					if (!closed)
-						text.append(buffer, (usize)count);
+					if (closed)
+						break;
+					text.append(buffer.data(), (usize)count);
+					found += (usize)std::count(buffer.begin(), buffer.begin() + count, '\n');
 				}
 				return text;
 			}
@@ -289,6 +294,66 @@ namespace daw::test {
 		EXPECT_FALSE(server.IsRunning());
 		first.Read(server, 1, Shout);
 		EXPECT_TRUE(first.closed);
+	}
+
+	TEST(ControlServer, SlowClientDoesntBlock) {
+		constexpr usize kLines = 4;
+		constexpr usize kSize = 4 << 20;
+		ControlServer server;
+		ASSERT_TRUE(server.Start(0));
+		Client client(server.GetPort());
+		client.Send("{a}\n{b}\n{c}\n{d}\n");
+		usize heard = 0;
+		const auto answer = [&](const std::string&) { return std::string(kSize, (char)('a' + heard++)); };
+		const auto start = std::chrono::steady_clock::now();
+		while (heard < kLines)
+			server.Pump(answer);
+		EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(1));
+		const std::string text = client.Read(server, kLines, answer);
+		ASSERT_EQ(text.size(), kLines * (kSize + 1));
+		for (usize i = 0; i < kLines; ++i)
+			EXPECT_EQ(text.substr(i * (kSize + 1), kSize), std::string(kSize, (char)('a' + i))) << i;
+	}
+
+	TEST(ControlServer, PumpHasTimeLimit) {
+		ControlServer server;
+		ASSERT_TRUE(server.Start(0));
+		Client client(server.GetPort());
+		std::string text;
+		for (char name = 'a'; name <= 'z'; ++name)
+			text += std::format("{{{}}}\n", name);
+		client.Send(text);
+		std::this_thread::sleep_for(std::chrono::milliseconds(200));
+		std::string heard;
+		const auto answer = [&](const std::string& line) {
+			heard += line[1];
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+			return "";
+		};
+		server.Pump(answer);
+		EXPECT_LE(heard.size(), 2u);
+		for (u32 i = 0; i < 1000 && heard.size() < 26; ++i)
+			server.Pump(answer);
+		EXPECT_EQ(heard, "abcdefghijklmnopqrstuvwxyz");
+	}
+
+	TEST(ControlServer, StopsImmediately) {
+		ControlServer server;
+		f64 seconds = 0.0;
+		for (u32 i = 0; i < 20; ++i) {
+			ASSERT_TRUE(server.Start(0));
+			Client first(server.GetPort());
+			Client second(server.GetPort());
+			first.Send("{a}\n");
+			second.Send("{b}\n");
+			first.Read(server, 1, Shout);
+			second.Read(server, 1, Shout);
+			ASSERT_EQ(server.GetClientCount(), 2u);
+			const auto start = std::chrono::steady_clock::now();
+			server.Stop();
+			seconds += std::chrono::duration<f64>(std::chrono::steady_clock::now() - start).count();
+		}
+		EXPECT_LT(seconds, 20 * 0.025);
 	}
 
 	TEST(ControlServer, DropsBrowserRequests) {

@@ -187,7 +187,7 @@ VST2 (separate ABI declaration) + VST3 behind `PluginInstance` (parameters, stat
 
 ## 8. Control channel
 
-JSON-RPC 2.0 on `127.0.0.1:8420`, 1 message per line. Off by default (setting or `--control`). `ControlServer` threads only transport lines. `ControlCommands` answers on the main thread, once per frame + a short wait for the next line (hundreds of calls per second). Connections not starting with `{` are dropped (browsers can send requests to local ports).
+JSON-RPC 2.0 on `127.0.0.1:8420`, 1 message per line. Off by default (setting or `--control`). `ControlServer` has 1 network thread for all clients (`Stop` wakes it with a connection to the port). `ControlCommands` answers on the main thread, up to 8 ms per frame + up to 2 ms wait for the next line. Sending never blocks. The rest goes out in the next frames, clients with > 64 MB unsent are dropped. Connections not starting with `{` are dropped (browsers can send requests to local ports).
 
 `ControlCommands.cpp` has the only list of methods. `rpc.methods` returns it, the MCP server makes tools from that.
 

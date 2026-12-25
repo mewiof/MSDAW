@@ -3,27 +3,40 @@
 #include "Base/Log.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <format>
+#include <iterator>
 
 namespace daw {
 	namespace {
 		constexpr usize kMostClients = 16;
 		constexpr usize kLongestLine = 64 << 20;
+		constexpr usize kMostUnsent = 64 << 20;
 		constexpr std::chrono::milliseconds kPatience(2);
 		constexpr std::chrono::milliseconds kLongest(8);
 	}
 
 	struct ControlServer::Client {
 		Socket socket;
-		std::thread thread;
 		std::atomic<bool> leave{false};
 		std::atomic<bool> closed{false};
+		std::string received;
+		bool started = false;
+		std::string unsent;
+		usize sent = 0;
 
-		~Client() {
-			leave = true;
-			if (thread.joinable())
-				thread.join();
+		bool Flush() {
+			i64 count = 1;
+			while (count > 0 && sent < unsent.size()) {
+				count = socket.Send(std::string_view(unsent).substr(sent));
+				sent += (usize)std::max<i64>(count, 0);
+			}
+			if (sent * 2 > unsent.size()) {
+				unsent.erase(0, sent);
+				sent = 0;
+			}
+			return count >= 0 && unsent.size() - sent < kMostUnsent;
 		}
 	};
 
@@ -44,17 +57,13 @@ namespace daw {
 		if (!IsRunning())
 			return;
 		mStopping = true;
+		// wakes the listener
+		const Socket knock = Socket::Connect(mPort);
 		mListener.join();
 		mSocket = {};
-		std::vector<std::shared_ptr<Client>> clients;
-		{
-			const std::lock_guard lock(mMutex);
-			clients.swap(mClients);
-			mLines.clear();
-		}
-		for (const std::shared_ptr<Client>& client : clients)
-			client->leave = true;
-		clients.clear();
+		const std::lock_guard lock(mMutex);
+		mClients.clear();
+		mLines.clear();
 		mPort = 0;
 	}
 
@@ -65,58 +74,73 @@ namespace daw {
 
 	void ControlServer::Listen() {
 		while (!mStopping) {
-			Socket socket = mSocket.IsReadable(50) ? mSocket.Accept() : Socket();
-			const std::lock_guard lock(mMutex);
-			if (!socket || mClients.size() >= kMostClients)
-				continue;
-			const std::shared_ptr<Client>& client = mClients.emplace_back(std::make_shared<Client>());
-			client->socket = std::move(socket);
-			client->thread = std::thread([this, &client = *client] { Receive(client); });
-		}
-	}
-
-	void ControlServer::Receive(Client& client) {
-		std::string pending;
-		std::vector<char> buffer(64 << 10);
-		bool started = false;
-		while (!client.leave) {
-			if (!client.socket.IsReadable(50))
-				continue;
-			const i64 count = client.socket.Receive(buffer);
-			if (count <= 0)
-				break;
-			pending.append(buffer.data(), (usize)count);
-			// web pages can post here (HTTP never starts with '{')
-			if (!started && pending.front() != '{')
-				break;
-			started = true;
-			if (pending.size() > kLongestLine)
-				break;
-			usize begin = 0;
-			for (usize end = pending.find('\n'); end != std::string::npos; end = pending.find('\n', begin)) {
-				std::string line = pending.substr(begin, end - begin);
-				begin = end + 1;
-				if (line.ends_with('\r'))
-					line.pop_back();
-				if (line.empty())
-					continue;
+			std::vector<std::shared_ptr<Client>> clients;
+			{
 				const std::lock_guard lock(mMutex);
-				const auto self = std::ranges::find(mClients, &client, &std::shared_ptr<Client>::get);
-				if (self == mClients.end())
-					return;
-				mLines.push_back({*self, std::move(line)});
-				mArrived.notify_one();
+				std::ranges::copy_if(mClients, std::back_inserter(clients), [](const std::shared_ptr<Client>& client) { return !client->closed; });
 			}
-			pending.erase(0, begin);
+			std::vector<const Socket*> sockets = {&mSocket};
+			for (const std::shared_ptr<Client>& client : clients)
+				sockets.push_back(&client->socket);
+			Socket::Wait(sockets, 50);
+			if (mStopping)
+				return;
+			for (const std::shared_ptr<Client>& client : clients)
+				client->closed = client->leave || (client->socket.IsReadable(0) && !Receive(client));
+			if (mSocket.IsReadable(0))
+				Accept();
 		}
-		client.closed = true;
 	}
 
-	std::vector<ControlServer::Line> ControlServer::Take(bool wait) {
-		std::unique_lock lock(mMutex);
-		if (wait)
-			mArrived.wait_for(lock, kPatience, [this] { return !mLines.empty(); });
-		return std::exchange(mLines, {});
+	void ControlServer::Accept() {
+		Socket socket = mSocket.Accept();
+		const std::lock_guard lock(mMutex);
+		if (socket && mClients.size() < kMostClients)
+			mClients.emplace_back(std::make_shared<Client>())->socket = std::move(socket);
+	}
+
+	bool ControlServer::Receive(const std::shared_ptr<Client>& client) {
+		std::array<char, 64 << 10> buffer;
+		const i64 count = client->socket.Receive(buffer);
+		if (count <= 0)
+			return count == 0;
+		std::string& text = client->received;
+		const usize known = text.size();
+		text.append(buffer.data(), (usize)count);
+		// web pages can post here (HTTP never starts with '{')
+		if (!client->started && text.front() != '{')
+			return false;
+		client->started = true;
+		usize begin = 0;
+		for (usize end = text.find('\n', known); end != std::string::npos; end = text.find('\n', begin)) {
+			std::string line = text.substr(begin, end - begin);
+			begin = end + 1;
+			if (line.ends_with('\r'))
+				line.pop_back();
+			if (line.empty())
+				continue;
+			const std::lock_guard lock(mMutex);
+			mLines.push_back({client, std::move(line)});
+		}
+		text.erase(0, begin);
+		return text.size() <= kLongestLine;
+	}
+
+	std::optional<ControlServer::Line> ControlServer::Take() {
+		const std::lock_guard lock(mMutex);
+		if (mLines.empty())
+			return std::nullopt;
+		Line line = std::move(mLines.front());
+		mLines.pop_front();
+		return line;
+	}
+
+	void ControlServer::Flush() {
+		const std::lock_guard lock(mMutex);
+		for (const std::shared_ptr<Client>& client : mClients) {
+			if (!client->unsent.empty() && !client->leave && !client->Flush())
+				client->leave = true;
+		}
 	}
 
 	void ControlServer::DropClosed() {
@@ -124,7 +148,7 @@ namespace daw {
 		const std::lock_guard lock(mMutex);
 		for (const std::shared_ptr<Client>& client : mClients) {
 			const bool waits = std::ranges::any_of(mLines, [&](const Line& line) { return line.client == client; });
-			if (client->closed && !waits)
+			if (client->closed && (client->leave || (!waits && client->unsent.empty())))
 				closed.push_back(client);
 		}
 		std::erase_if(mClients, [&](const std::shared_ptr<Client>& client) { return std::ranges::find(closed, client) != closed.end(); });
@@ -134,13 +158,20 @@ namespace daw {
 		if (!IsRunning() || mPumping)
 			return;
 		mPumping = true;
-		const auto until = std::chrono::steady_clock::now() + kLongest;
-		for (std::vector<Line> lines = Take(false); !lines.empty(); lines = std::chrono::steady_clock::now() < until ? Take(true) : std::vector<Line>()) {
-			for (const Line& line : lines) {
-				if (const std::string text = answer(line.text); !text.empty() && !line.client->socket.Send(text + "\n"))
-					line.client->leave = true;
+		const auto start = std::chrono::steady_clock::now();
+		auto until = start;
+		do {
+			if (std::optional<Line> line = Take()) {
+				const std::string text = answer(line->text);
+				if (!text.empty() && !line->client->leave)
+					line->client->unsent += text + "\n";
+				until = std::min(std::chrono::steady_clock::now() + kPatience, start + kLongest);
+			} else if (until > start) {
+				// a timed wait can take 15 ms on Windows
+				std::this_thread::yield();
 			}
-		}
+			Flush();
+		} while (std::chrono::steady_clock::now() < until);
 		DropClosed();
 		mPumping = false;
 	}

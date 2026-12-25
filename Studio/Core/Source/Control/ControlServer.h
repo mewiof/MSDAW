@@ -5,10 +5,11 @@
 #include "Control/Socket.h"
 
 #include <atomic>
-#include <condition_variable>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -37,16 +38,17 @@ namespace daw {
 			std::string text;
 		};
 		void Listen();
-		void Receive(Client& client);
-		std::vector<Line> Take(bool wait);
+		void Accept();
+		bool Receive(const std::shared_ptr<Client>& client);
+		std::optional<Line> Take();
+		void Flush();
 		void DropClosed();
 
 		std::thread mListener;
 		Socket mSocket;
 		u16 mPort = 0;
 		mutable std::mutex mMutex;
-		std::condition_variable mArrived;
-		std::vector<Line> mLines;
+		std::deque<Line> mLines;
 		std::vector<std::shared_ptr<Client>> mClients;
 		std::atomic<bool> mStopping{false};
 		bool mPumping = false;

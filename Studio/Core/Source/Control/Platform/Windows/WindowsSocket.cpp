@@ -7,6 +7,7 @@
 #include <ws2tcpip.h>
 
 #include <algorithm>
+#include <vector>
 
 namespace daw {
 	namespace {
@@ -16,6 +17,10 @@ namespace daw {
 			address.sin_port = htons(port);
 			address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 			return address;
+		}
+
+		i64 GetCount(int result) {
+			return result >= 0 ? result : WSAGetLastError() == WSAEWOULDBLOCK ? 0 : -1;
 		}
 
 		std::intptr_t MakeSocket() {
@@ -48,6 +53,13 @@ namespace daw {
 		return connect((SOCKET)socket.mHandle, (const sockaddr*)&address, sizeof(address)) == 0 ? std::move(socket) : Socket();
 	}
 
+	void Socket::Wait(std::span<const Socket* const> sockets, u32 milliseconds) {
+		std::vector<WSAPOLLFD> polls;
+		for (const Socket* socket : sockets)
+			polls.push_back({(SOCKET)socket->mHandle, POLLRDNORM, 0});
+		WSAPoll(polls.data(), (ULONG)polls.size(), (INT)milliseconds);
+	}
+
 	u16 Socket::GetPort() const {
 		sockaddr_in address = {};
 		int size = sizeof(address);
@@ -63,23 +75,18 @@ namespace daw {
 	Socket Socket::Accept() const {
 		Socket socket((std::intptr_t)accept((SOCKET)mHandle, nullptr, nullptr));
 		const BOOL now = TRUE;
-		const DWORD longest = 2000;
+		u_long nonBlocking = 1;
 		setsockopt((SOCKET)socket.mHandle, IPPROTO_TCP, TCP_NODELAY, (const char*)&now, sizeof(now));
-		setsockopt((SOCKET)socket.mHandle, SOL_SOCKET, SO_SNDTIMEO, (const char*)&longest, sizeof(longest));
+		ioctlsocket((SOCKET)socket.mHandle, FIONBIO, &nonBlocking);
 		return socket;
 	}
 
 	i64 Socket::Receive(std::span<char> out) const {
-		return recv((SOCKET)mHandle, out.data(), (int)out.size(), 0);
+		const int count = recv((SOCKET)mHandle, out.data(), (int)out.size(), 0);
+		return count == 0 ? -1 : GetCount(count);
 	}
 
-	bool Socket::Send(std::string_view text) const {
-		while (!text.empty()) {
-			const int sent = send((SOCKET)mHandle, text.data(), (int)std::min<usize>(text.size(), 1 << 20), 0);
-			if (sent <= 0)
-				return false;
-			text.remove_prefix((usize)sent);
-		}
-		return true;
+	i64 Socket::Send(std::string_view text) const {
+		return GetCount(send((SOCKET)mHandle, text.data(), (int)std::min<usize>(text.size(), 1 << 20), 0));
 	}
 }

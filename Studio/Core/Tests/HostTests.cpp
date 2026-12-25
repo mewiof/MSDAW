@@ -355,6 +355,31 @@ namespace daw::test {
 		EXPECT_EQ(rig.log->starts, before + 1);
 	}
 
+	TEST_P(HostBothTest, RestartsWaitForExports) {
+		HostRig rig(GetParam());
+		rig.plugin->SetUp(48000.0, true);
+		rig.play.offline = true;
+		rig.Run(1, {MIDIEvent::NoteOn(0, 60, 100, 1)});
+		const i32 before = rig.log->starts;
+		rig.plugin->Clean();
+		rig.Do(TestPluginAct::SetLatency, 0, 64.0);
+		rig.plugin->Update();
+		EXPECT_FLOAT_EQ(rig.Run(1).left[0], 0.55f);
+		EXPECT_EQ(rig.log->starts, before);
+		rig.plugin->SetUp(48000.0, false);
+		EXPECT_EQ(rig.log->starts, before + 1);
+		EXPECT_EQ(rig.plugin->GetLatency({}), 64u);
+
+		rig.plugin->SetUp(48000.0, true);
+		rig.plugin->SetUp(48000.0, true);
+		EXPECT_EQ(rig.log->starts, before + 2);
+		rig.Do(TestPluginAct::SetLatency, 0, 128.0);
+		rig.plugin->Update();
+		rig.plugin->SetUp(48000.0, true);
+		EXPECT_EQ(rig.log->starts, before + 3);
+		EXPECT_EQ(rig.plugin->GetLatency({}), 128u);
+	}
+
 	TEST_P(HostBothTest, SilentBeforeSetup) {
 		Status status;
 		HostRig rig(GetParam());

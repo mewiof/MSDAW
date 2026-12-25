@@ -131,17 +131,22 @@ namespace daw {
 	}
 
 	void PluginInstance::SetUp(f64 sampleRate, bool offline) {
-		if (mReady && sampleRate == mSampleRate && offline == mOffline && mBlocks.load(std::memory_order_relaxed) == mFreshBlocks)
+		if (mReady && !mStale && sampleRate == mSampleRate && offline == mOffline && mBlocks.load(std::memory_order_relaxed) == mFreshBlocks)
 			return;
 		const Claim claim(*this);
 		mSampleRate = sampleRate;
 		mOffline = offline;
 		Restart();
 		mReady = true;
+		mStale = false;
 		mFreshBlocks = mBlocks.load(std::memory_order_relaxed);
 	}
 
 	void PluginInstance::RestartRunning() {
+		// a restart cuts notes + tails (a hole in the exported file)
+		mStale = mOffline;
+		if (mStale)
+			return;
 		const Claim claim(*this);
 		const u32 before = mLatency;
 		Restart();
@@ -150,7 +155,7 @@ namespace daw {
 	}
 
 	void PluginInstance::Clean() {
-		if (mReady)
+		if (mReady && !mOffline)
 			SetUp(mSampleRate, mOffline);
 	}
 

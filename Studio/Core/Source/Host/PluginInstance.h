@@ -175,6 +175,7 @@ namespace daw {
 		u32 mRevision = 0;
 		std::vector<PluginEvent> mEvents;
 		bool mReady = false;
+		bool mStale = false;
 		std::optional<std::array<i32, 2>> mEditorPosition;
 
 		std::atomic<u32> mClaims{0};

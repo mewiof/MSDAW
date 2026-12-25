@@ -391,6 +391,22 @@ namespace daw::test {
 		EXPECT_EQ(log.starts, 3);
 	}
 
+	TEST(PluginHostTest, SlowExportsDontRestartPlugins) {
+		HostSong stage;
+		const DeviceID device = stage.Add(stage.song.AddTrack(), VST2("TestVST2"));
+		stage.Settle();
+		stage.host.Prepare(48000.0, true);
+		const TestPluginLog& log = *PluginExports(MakeRef(VST2("TestVST2"))).log;
+		const i32 before = log.starts;
+		stage.Run(device);
+		stage.Update();
+		stage.Update(5.0);
+		stage.host.Silence();
+		EXPECT_EQ(log.starts, before);
+		stage.host.Prepare(48000.0, false);
+		EXPECT_EQ(log.starts, before + 1);
+	}
+
 	TEST(PluginHostTest, WindowsOfDeletedDevicesClose) {
 		RunHidden([] {
 			HostSong stage;

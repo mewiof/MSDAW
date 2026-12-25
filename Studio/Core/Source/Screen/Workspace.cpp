@@ -25,6 +25,15 @@ namespace daw {
 		}
 	}
 
+	void Workspace::LeaveHiddenArea(bool library, bool panelOpen, bool expanded) {
+		const bool devices = panelOpen && panel == Panel::Devices;
+		const bool notes = panelOpen && panel == Panel::Clip;
+		if (expanded)
+			area = Area::Notes;
+		else if ((area == Area::Library && !library) || (area == Area::Devices && !devices) || (area == Area::Notes && !notes))
+			area = Area::Arrangement;
+	}
+
 	void Workspace::SelectTrack(TrackID track) {
 		if (track != tracks.GetFocus())
 			devices.Clear();

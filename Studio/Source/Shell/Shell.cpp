@@ -26,6 +26,7 @@ namespace daw {
 		mKit.SetShown(mSplitter.GetElement(), mPreferences.libraryOpen);
 		mPanel.Place();
 		mKit.SetShown(mMiddle, !mPanel.IsExpanded());
+		mWorkspace.LeaveHiddenArea(mPreferences.libraryOpen, mPreferences.panelOpen, mPanel.IsExpanded());
 		mKit.Settle();
 		mMenu.Update();
 		mTransport.Update();

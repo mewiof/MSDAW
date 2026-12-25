@@ -106,9 +106,7 @@ namespace daw {
 	}
 
 	void Library::Update() {
-		if (!mPreferences.libraryOpen)
-			mWorkspace.area = mWorkspace.area == Area::Library ? Area::Arrangement : mWorkspace.area;
-		else
+		if (mPreferences.libraryOpen)
 			PlaceSections();
 
 		if (mSearchAt >= 0.0 && mStudio.GetSeconds() > mSearchAt) {

@@ -20,6 +20,8 @@ namespace daw {
 	class Workspace {
 	public:
 		Area area = Area::Arrangement;
+		// keys should not change things nobody sees. Expanded = only the clip panel is visible
+		void LeaveHiddenArea(bool library, bool panelOpen, bool expanded);
 
 		Selection<TrackID> tracks;
 		Selection<ClipID> clips;

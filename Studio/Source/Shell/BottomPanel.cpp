@@ -63,8 +63,6 @@ namespace daw {
 			mClip->Update();
 		else
 			mClip->Rest();
-		if ((mWorkspace.area == Area::Devices && (!open || !devices)) || (mWorkspace.area == Area::Notes && (!open || devices)))
-			mWorkspace.area = Area::Arrangement;
 	}
 
 	bool BottomPanel::CanRun(Command command) const {

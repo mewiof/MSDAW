@@ -42,6 +42,26 @@ namespace daw::test {
 		EXPECT_EQ(workspace.area, Area::Arrangement);
 	}
 
+	TEST_F(WorkspaceTest, KeysGoToShownArea) {
+		using Panel = Workspace::Panel;
+		const auto leave = [&](Area from, Panel panel, bool library, bool panelOpen, bool expanded) {
+			workspace.area = from;
+			workspace.panel = panel;
+			workspace.LeaveHiddenArea(library, panelOpen, expanded);
+			return workspace.area;
+		};
+		for (const Area area : {Area::Arrangement, Area::Automation, Area::Tracks, Area::Library, Area::Notes}) {
+			EXPECT_EQ(leave(area, Panel::Clip, true, true, false), area);
+			EXPECT_EQ(leave(area, Panel::Clip, true, true, true), Area::Notes);
+		}
+		EXPECT_EQ(leave(Area::Library, Panel::Clip, false, true, false), Area::Arrangement);
+		EXPECT_EQ(leave(Area::Notes, Panel::Devices, true, true, false), Area::Arrangement);
+		EXPECT_EQ(leave(Area::Notes, Panel::Clip, true, false, false), Area::Arrangement);
+		EXPECT_EQ(leave(Area::Devices, Panel::Devices, true, true, false), Area::Devices);
+		EXPECT_EQ(leave(Area::Devices, Panel::Clip, true, true, false), Area::Arrangement);
+		EXPECT_EQ(leave(Area::Devices, Panel::Devices, true, false, false), Area::Arrangement);
+	}
+
 	TEST_F(WorkspaceTest, DeletedTrackSelectsNext) {
 		workspace.SelectTrack(b);
 		Remove(b);

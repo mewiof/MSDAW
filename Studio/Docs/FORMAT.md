@@ -115,4 +115,4 @@ A path has positions (`device.chain.device...` on a track, `chain.device...` in 
 
 ## 3. MIDI files
 
-Types 0/1/2, ticks per beat or SMPTE. Tracks with notes are read with names (optionally merged into 1 clip). Only notes, names + the 1st tempo are read. Export writes 1 track with 960 ticks per beat.
+Types 0/1/2, ticks per beat or SMPTE. Tracks with notes are read with names (optionally merged into 1 clip). Only notes, names, the 1st tempo + the end mark (= length) are read. Export writes 1 track with 960 ticks per beat.

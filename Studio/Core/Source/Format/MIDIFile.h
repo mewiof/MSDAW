@@ -15,8 +15,7 @@ namespace daw {
 		};
 		std::vector<Track> tracks;
 		f64 bpm = 0.0;
-
-		f64 GetLength() const;
+		f64 length = 0.0;
 	};
 
 	Status ReadMIDIFile(std::string_view data, MIDIFile& out);

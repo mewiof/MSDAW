@@ -36,8 +36,25 @@ namespace daw::test {
 		ASSERT_TRUE(ReadMIDIFile(File(96, {Bytes({0, 0x90, 60, 100, 48, 60, 0, 0, 64, 80, 0x81, 0x40, 64, 0, 0, 0xFF, 0x2F, 0})}), file));
 		ASSERT_EQ(file.tracks.size(), 1u);
 		EXPECT_EQ(Describe(file.tracks[0].notes), "60@0+0.5v100 64@0.5+2v80");
-		EXPECT_EQ(file.GetLength(), 2.5);
+		EXPECT_EQ(file.length, 2.5);
 		EXPECT_EQ(file.bpm, 0.0);
+	}
+
+	TEST(MIDIFile, EndMarkIsTheLength) {
+		MIDIFile file;
+		ASSERT_TRUE(ReadMIDIFile(File(1, {Bytes({0, 0x90, 60, 100, 1, 0x80, 60, 0, 3, 0xFF, 0x2F, 0}), Bytes({5, 0xFF, 0x2F, 0})}), file));
+		EXPECT_EQ(file.length, 5.0);
+		EXPECT_EQ(file.tracks.size(), 1u);
+		ASSERT_TRUE(ReadMIDIFile(File(1, {Bytes({0, 0x90, 60, 100, 1, 0x80, 60, 0, 0xFF, 0x7F})}), file));
+		EXPECT_EQ(file.length, 1.0);
+	}
+
+	TEST(MIDIFile, RunningStatusOutlivesTexts) {
+		MIDIFile file;
+		ASSERT_TRUE(ReadMIDIFile(File(1, {Bytes({0, 0xFF, 0x03, 5, 'B', 'a', 's', 's', 0, 0, 0x90, 60, 100, 1, 0xFF, 0x01, 1, 'x', 0, 60, 0, 0, 64, 80, 1, 64, 0, 0, 0xFF, 0x2F, 0})}), file));
+		ASSERT_EQ(file.tracks.size(), 1u);
+		EXPECT_EQ(Describe(file.tracks[0].notes), "60@0+1v100 64@1+1v80");
+		EXPECT_EQ(file.tracks[0].name, "Bass");
 	}
 
 	TEST(MIDIFile, ReadsRepeatedAndHangingNotes) {

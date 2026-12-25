@@ -88,7 +88,7 @@ namespace daw {
 					continue;
 				}
 				for (const MIDIFile::Track& track : midi.tracks)
-					material.parts.push_back({track.name, track.notes, std::max(midi.GetLength(), 1.0)});
+					material.parts.push_back({track.name, track.notes, std::max(midi.length, 1.0)});
 				if (material.parts.empty())
 					material.parts.emplace_back();
 			}

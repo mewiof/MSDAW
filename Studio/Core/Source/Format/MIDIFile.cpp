@@ -57,7 +57,7 @@ namespace daw {
 		};
 	}
 
-	static void ReadTrack(ByteReader reader, f64 beatsPerTick, MIDIFile::Track& track, u32& tempo) {
+	static f64 ReadTrack(ByteReader reader, f64 beatsPerTick, MIDIFile::Track& track, u32& tempo) {
 		std::array<std::array<Sounding, 128>, 16> sounding{};
 		u64 tick = 0;
 		const auto finish = [&](Sounding& note, u32 pitch) {
@@ -65,14 +65,17 @@ namespace daw {
 				track.notes.push_back(format::CleanNote({{}, (f64)note.tick * beatsPerTick, (f64)(tick - note.tick) * beatsPerTick, (u8)pitch, note.velocity}));
 			note.on = false;
 		};
-		u8 status = 0;
+		u8 running = 0;
 		bool ended = false;
 		while (!ended && !reader.IsDone()) {
-			tick += reader.Variable();
+			const u32 passed = reader.Variable();
 			if (reader.IsDone())
 				break;
-			if (reader.Peek() & 0x80)
-				status = reader.Byte();
+			tick += passed;
+			const u8 status = reader.Peek() & 0x80 ? reader.Byte() : running;
+			// some files go on with it after a text event
+			if (status < 0xF0)
+				running = status;
 			const u8 channel = status & 0x0F;
 			switch (status & 0xF0) {
 			case 0x80:
@@ -101,7 +104,7 @@ namespace daw {
 					if (type == 0x2F)
 						ended = true;
 					else if (type == 0x03 && track.name.empty())
-						track.name = CleanText(Trim(content));
+						track.name = CleanText(Trim(content.substr(0, content.find('\0'))));
 					else if (type == 0x51 && tempo == 0 && content.size() == 3)
 						tempo = (u32)(u8)content[0] << 16 | (u32)(u8)content[1] << 8 | (u8)content[2];
 				} else if (status == 0xF0 || status == 0xF7) {
@@ -109,7 +112,6 @@ namespace daw {
 				} else {
 					ended = true;
 				}
-				status = 0;
 				break;
 			}
 			}
@@ -119,6 +121,7 @@ namespace daw {
 				finish(notes[pitch], pitch);
 		}
 		clips::SortNotes(track.notes);
+		return format::LimitTime((f64)tick * beatsPerTick);
 	}
 
 	Status ReadMIDIFile(std::string_view data, MIDIFile& out) {
@@ -148,22 +151,13 @@ namespace daw {
 			if (!isTrack)
 				continue;
 			MIDIFile::Track track;
-			ReadTrack(ByteReader(content), beatsPerTick, track, tempo);
+			out.length = std::max(out.length, ReadTrack(ByteReader(content), beatsPerTick, track, tempo));
 			if (!track.notes.empty())
 				out.tracks.push_back(std::move(track));
 		}
 		if (tempo > 0)
 			out.bpm = 60000000.0 / tempo;
 		return {};
-	}
-
-	f64 MIDIFile::GetLength() const {
-		f64 end = 0.0;
-		for (const Track& track : tracks) {
-			for (const Note& note : track.notes)
-				end = std::max(end, note.GetEnd());
-		}
-		return end;
 	}
 
 	std::vector<Note> MergeTracks(const MIDIFile& file) {

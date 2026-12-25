@@ -23,7 +23,7 @@ namespace daw {
 			const bool on = edits.GetLearning() != GetDevice();
 			edits.SetLearning(on ? GetDevice() : DeviceID());
 			if (on)
-				mStudio.Report(mSession.OpenEditor(GetDevice()));
+				mStudio.OpenEditor(GetDevice());
 		});
 		mChoose = button("Choose", "Choose controls for this card", [this] { Choose(); });
 		mAll = button("All", "Show all parameters", [this] { SetSetting("all", GetSetting("all", 0.0) > 0.5 ? 0.0 : 1.0); });

@@ -125,7 +125,7 @@ namespace daw {
 		if (plugin && plugin->IsEditorOpen())
 			mSession.CloseEditor(mDevice);
 		else
-			mStudio.Report(mSession.OpenEditor(mDevice));
+			mStudio.OpenEditor(mDevice);
 	}
 
 	void Card::Rename() {
@@ -173,7 +173,7 @@ namespace daw {
 						const PluginInstance* running = mSession.GetPlugins().Find(mDevice);
 						if (running && running->IsEditorOpen()) {
 							mSession.CloseEditor(mDevice);
-							mStudio.Report(mSession.OpenEditor(mDevice));
+							mStudio.OpenEditor(mDevice);
 						}
 					}).checked = plugin->scaling == mode;
 				};

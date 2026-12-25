@@ -38,7 +38,8 @@ namespace daw {
 		void Browse();
 		void UpdateForm();
 		void Start();
-		void ShowProgress();
+		void ShowProgress(const std::filesystem::path& path);
+		void HideProgress();
 		void ShowResult(const Session::ExportResult& result);
 
 		Dialog mDialog;

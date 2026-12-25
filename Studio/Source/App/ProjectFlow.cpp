@@ -66,7 +66,7 @@ namespace daw {
 	}
 
 	void ProjectFlow::New() {
-		Ask([this] { mStudio.GetSession().New(); });
+		Ask([this] { mStudio.SayThen("Starting a new project", [this] { mStudio.GetSession().New(); }); });
 	}
 
 	void ProjectFlow::Open() {
@@ -77,12 +77,16 @@ namespace daw {
 			settings.filters = kProjects;
 			if (!preferences.recentProjects.empty())
 				settings.folder = TextPath(preferences.recentProjects.front()).parent_path();
-			mFiles.Open(mStudio.GetNativeWindow(), std::move(settings), [this](const std::filesystem::path& path) { Load(path); });
+			mFiles.Open(mStudio.GetNativeWindow(), std::move(settings), [this](const std::filesystem::path& path) { LoadNext(path); });
 		});
 	}
 
 	void ProjectFlow::Open(const std::filesystem::path& path) {
-		Ask([this, path] { Load(path); });
+		Ask([this, path] { LoadNext(path); });
+	}
+
+	void ProjectFlow::LoadNext(const std::filesystem::path& path) {
+		mStudio.SayThen(std::format("Opening {}", PathText(path)), [this, path] { Load(path); });
 	}
 
 	void ProjectFlow::Load(const std::filesystem::path& path) {
@@ -144,10 +148,12 @@ namespace daw {
 		mDialog.AddButton(
 			"Restore", [this, copy] {
 				Ask([this, copy] {
-					std::vector<std::string> warnings;
-					mStudio.Report(mStudio.GetSession().Restore(copy, warnings));
-					ShowWarnings("Restored with Warnings", warnings);
 					mCopies.clear();
+					mStudio.SayThen(std::format("Restoring {}", copy.name), [this, copy] {
+						std::vector<std::string> warnings;
+						mStudio.Report(mStudio.GetSession().Restore(copy, warnings));
+						ShowWarnings("Restored with Warnings", warnings);
+					});
 				});
 			},
 			true);

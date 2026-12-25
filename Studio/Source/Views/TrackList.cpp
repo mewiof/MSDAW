@@ -209,7 +209,7 @@ namespace daw {
 			break;
 		case Command::RenderTrack: {
 			const BeatSpan span = screen::GetExportSpan(mDocument.Get(), mDocument.view, screen::GuessExportRange(mDocument.view));
-			mStudio.Report(mSession.StartRender(focus, span.start, span.end));
+			mStudio.SayThen("Rendering", [this, focus, span] { mStudio.Report(mSession.StartRender(focus, span.start, span.end)); });
 			break;
 		}
 		case Command::SelectAll: {

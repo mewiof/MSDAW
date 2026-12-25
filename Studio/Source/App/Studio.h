@@ -90,6 +90,8 @@ namespace daw {
 		void DropFiles(std::vector<std::filesystem::path> files, Vec2 at);
 
 		void Say(std::string text);
+		// for slow jobs. Text is visible first, the job runs before the next frame's input
+		void SayThen(std::string text, std::function<void()> job);
 		void Report(const Status& status);
 		struct Notice {
 			std::string text;
@@ -97,6 +99,7 @@ namespace daw {
 		};
 		const Notice& GetNotice() const { return mNotice; }
 
+		void OpenEditor(DeviceID device);
 		void ShowAutomation(const ParamRef& param);
 		f64 GetStep();
 		void OpenMenu(const Life& life, Vec2 anchor, std::vector<ui::Widgets::MenuItem> items);
@@ -108,7 +111,12 @@ namespace daw {
 			bool repeated = false;
 			bool plugin = false;
 		};
+		struct SlowJob {
+			std::string text;
+			std::function<void()> run;
+		};
 		static Session::Settings MakeSettings();
+		void RunSlowJobs();
 		void TakeKeys(std::vector<KeyInput>& keys);
 		bool TakeKey(const KeyInput& key);
 		bool PressKey(const KeyPress& press, bool repeated);
@@ -135,6 +143,7 @@ namespace daw {
 		CommandTarget* mShell = nullptr;
 		ValueTarget* mValueTarget = nullptr;
 		std::vector<std::function<void()>> mLater;
+		std::vector<SlowJob> mSlowJobs;
 		std::vector<KeyInput> mKeys;
 		std::vector<KeyInput> mKeysAfterClick;
 		DragItem mDragItem;

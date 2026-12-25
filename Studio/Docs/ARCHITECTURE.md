@@ -177,6 +177,7 @@ VST2 (separate ABI declaration) + VST3 behind `PluginInstance` (parameters, stat
 - **Frame:** `OnUpdate` runs keys -> toolkit runs mouse callbacks -> `OnLateUpdate` updates the session + all views. A click is visible in the same frame. Callbacks only change state, elements follow in `Update`
 - `Update` places containers -> `Kit::Settle` (layout) -> their contents. Without it boxes are from the last frame
 - Menu actions run in `OnLateUpdate` (`Studio::Later`, menu is closed by then). `Life::Guard` drops them if the owner is gone
+- **Slow jobs** (opening, exporting, plugin windows) go through `Studio::SayThen`. The text is visible in this frame, the job runs before the next frame's input
 - Views refresh after each key that ran something (`Studio::onRefresh`). The next key can come in the same frame
 - `StudioApp` applies cursor shapes + `KeepMouse` (the engine does it only for the editor's windows)
 - Controls use a `ValueSource` (a parameter or a number behind functions)

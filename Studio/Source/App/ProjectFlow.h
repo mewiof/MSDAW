@@ -30,6 +30,7 @@ namespace daw {
 		FileDialog& GetFiles() { return mFiles; }
 	private:
 		void Ask(std::function<void()> next);
+		void LoadNext(const std::filesystem::path& path);
 		void Load(const std::filesystem::path& path);
 		void Write(const std::filesystem::path& path, const std::function<void()>& next);
 		void AskForName(std::function<void()> next);

@@ -4,10 +4,12 @@
 #include "Base/File.h"
 #include "Base/Log.h"
 #include "Base/Text.h"
+#include "Devices/DeviceTypes.h"
 #include "Edit/TrackEdits.h"
 
 #include <chrono>
 #include <cmath>
+#include <format>
 #include <numeric>
 
 namespace daw {
@@ -102,6 +104,7 @@ namespace daw {
 			mLive.ReleaseKeys();
 		mFocused = focused;
 
+		RunSlowJobs();
 		bool pressed = false;
 		bool clicked = false;
 		for (const InputEvent& event : Input::GetFrameEvents()) {
@@ -114,6 +117,18 @@ namespace daw {
 		TakeKeys(mKeys);
 		if (pressed)
 			mValueTarget = nullptr;
+	}
+
+	void Studio::RunSlowJobs() {
+		const std::vector<SlowJob> jobs = std::exchange(mSlowJobs, {});
+		for (const SlowJob& job : jobs) {
+			// the job can say something else
+			if (mNotice.text == job.text)
+				mNotice = {};
+			job.run();
+		}
+		if (!jobs.empty())
+			onRefresh();
 	}
 
 	void Studio::TakeKeys(std::vector<KeyInput>& keys) {
@@ -374,12 +389,23 @@ namespace daw {
 		mNoticeUntil = mSeconds + kNoticeSeconds;
 	}
 
+	void Studio::SayThen(std::string text, std::function<void()> job) {
+		Say(text);
+		mSlowJobs.push_back({std::move(text), std::move(job)});
+	}
+
 	void Studio::Report(const Status& status) {
 		if (status)
 			return;
 		LogWarning("{}", status.message);
 		mNotice = {status.message, true};
 		mNoticeUntil = mSeconds + kNoticeSeconds;
+	}
+
+	void Studio::OpenEditor(DeviceID device) {
+		const DevicePlace place = find::DeviceByID(GetProject(), device);
+		if (place)
+			SayThen(std::format("Opening {}", GetDeviceTitle(*place.device)), [this, device] { Report(mSession.OpenEditor(device)); });
 	}
 
 	void Studio::ShowAutomation(const ParamRef& param) {

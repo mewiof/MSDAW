@@ -104,18 +104,27 @@ namespace daw {
 		settings.end = span.end;
 		settings.tail = mPreferences.exportTail ? kLongestTail : 0.0;
 		settings.sampleRate = mPreferences.exportRate;
-		const Status status = mSession.StartExport(std::move(settings));
-		mAsked = status.ok;
-		mStudio.Report(status);
+		ShowProgress(settings.path);
+		mStudio.SayThen("Rendering", [this, settings] {
+			const Status status = mSession.StartExport(settings);
+			mAsked = status.ok;
+			if (!status)
+				HideProgress();
+			mStudio.Report(status);
+		});
 	}
 
-	void ExportDialog::ShowProgress() {
+	void ExportDialog::HideProgress() {
+		mProgress.reset();
+		mDialog.Close();
+	}
+
+	void ExportDialog::ShowProgress(const std::filesystem::path& path) {
 		mForm.reset();
-		const std::filesystem::path& path = mEngine.GetExport()->GetSettings().path;
 		const ElementHandle body = mDialog.Open("Rendering", 380.0f, [this] { mSession.CancelExport(); });
 		mDialog.AddText(PathText(path.filename()));
 		mProgress = std::make_unique<ProgressBar>(mKit, body);
-		mLeft = mKit.Label(body, "", "caption");
+		mLeft = mKit.Label(body, "Loading plugins + files", "caption");
 		mDialog.AddButton("Cancel", [this] { mSession.CancelExport(); });
 		mBegan = mStudio.GetSeconds();
 	}
@@ -126,11 +135,14 @@ namespace daw {
 			mForm.reset();
 		if (mForm)
 			UpdateForm();
-		if (mSession.IsExporting()) {
-			if (!mProgress)
-				ShowProgress();
+		if (mSession.IsExporting() && !mProgress)
+			ShowProgress(mEngine.GetExport()->GetSettings().path);
+		// closed = canceled, but not done yet
+		if (mSession.IsExporting() && mDialog.IsOpen()) {
 			const f32 progress = mSession.GetExportProgress();
 			mProgress->SetPosition(progress);
+			if (progress <= 0.0f)
+				mBegan = mStudio.GetSeconds();
 			const f64 passed = mStudio.GetSeconds() - mBegan;
 			std::string left = std::format("{:.0f} %", progress * 100.0f);
 			if (progress > 0.02f && passed > 1.0)
@@ -138,8 +150,7 @@ namespace daw {
 			mKit.SetText(mLeft, left);
 		}
 		if (const std::optional<Session::ExportResult> result = mSession.TakeExportResult()) {
-			mProgress.reset();
-			mDialog.Close();
+			HideProgress();
 			ShowResult(*result);
 		}
 	}

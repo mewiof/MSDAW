@@ -315,7 +315,13 @@ namespace daw::test {
 		Ask("app.run", "{\"command\": \"add-track\"}");
 		EXPECT_EQ(error, "commands need the app's window");
 		std::vector<Command> ran;
-		ControlCommands app(rig.session, {[](Command command) { return command != Command::Undo; }, [&](Command command) { ran.push_back(command); }, [](Command command) { return command == Command::ToggleLoop; }});
+		const auto canRun = [](Command command) { return command != Command::Undo; };
+		const auto runNow = [&](Command command) {
+			if (canRun(command))
+				ran.push_back(command);
+			return canRun(command);
+		};
+		ControlCommands app(rig.session, {canRun, runNow, [](Command command) { return command == Command::ToggleLoop; }});
 		const auto run = [&](const char* id) { return *app.Answer(std::format("{{\"id\": 1, \"method\": \"app.run\", \"params\": {{\"command\": \"{}\"}}}}", id)); };
 		EXPECT_NE(run("add-track").find("result"), std::string::npos);
 		EXPECT_NE(run("undo").find("can't be used right now"), std::string::npos);

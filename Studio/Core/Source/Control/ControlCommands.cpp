@@ -340,9 +340,8 @@ namespace daw {
 				return Status::Error(std::format("no command \"{}\" (see app.commands)", call.in["command"].AsString()));
 			if (!call.hooks.run)
 				return Status::Error("commands need the app's window");
-			if (!call.hooks.canRun(command))
+			if (!call.hooks.run(command))
 				return Status::Error(std::format("\"{}\" can't be used right now", commands::Get(command).label));
-			call.hooks.run(command);
 			return WriteDone(call);
 		}
 

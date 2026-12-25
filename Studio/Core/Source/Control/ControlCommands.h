@@ -14,7 +14,8 @@ namespace daw {
 	public:
 		struct Hooks {
 			std::function<bool(Command)> canRun;
-			std::function<void(Command)> run;
+			// false = can't run now
+			std::function<bool(Command)> run;
 			std::function<bool(Command)> isOn;
 		};
 		explicit ControlCommands(Session& session, Hooks hooks = {}) : mSession(session), mHooks(std::move(hooks)) {}

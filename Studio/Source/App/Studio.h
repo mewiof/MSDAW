@@ -121,6 +121,7 @@ namespace daw {
 		bool TakeKey(const KeyInput& key);
 		bool PressKey(const KeyPress& press, bool repeated);
 		void UpdateControl();
+		bool RunFromOutside(Command command);
 		void SavePreferences();
 		bool CanRecord();
 		void TapTempo();
@@ -134,7 +135,7 @@ namespace daw {
 		Workspace mWorkspace;
 		LiveInput mLive;
 		ProjectFlow mFlow;
-		ControlCommands mControlCommands{mSession, {[this](Command command) { return CanRun(command); }, [this](Command command) { Run(command); }, [this](Command command) { return IsOn(command); }}};
+		ControlCommands mControlCommands{mSession, {[this](Command command) { return CanRun(command); }, [this](Command command) { return RunFromOutside(command); }, [this](Command command) { return IsOn(command); }}};
 		ControlServer mControl;
 		bool mKeepControl = false;
 		bool mControlTried = false;

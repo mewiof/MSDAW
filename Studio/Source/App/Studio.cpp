@@ -91,6 +91,14 @@ namespace daw {
 			mControl.Pump([this](const std::string& line) { return mControlCommands.Answer(line); });
 	}
 
+	bool Studio::RunFromOutside(Command command) {
+		// earlier calls of this frame can have changed the document
+		onRefresh();
+		const bool can = CanRun(command);
+		Run(command);
+		return can;
+	}
+
 	void Studio::SavePreferences() {
 		if (mPreferences == mSaved)
 			return;

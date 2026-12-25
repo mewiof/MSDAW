@@ -26,9 +26,12 @@ namespace daw::test {
 				EXPECT_TRUE(JSONValue::Parse(answer, value)) << answer;
 				EXPECT_EQ(value["id"].AsInteger(), 7);
 				error = value["error"]["message"].AsString();
+				code = value["error"]["code"].AsInteger();
 				return value["result"];
 			}
 			u64 AddTrack(const std::string& name) { return (u64)Ask("track.add", std::format("{{\"name\": \"{}\"}}", name))["track"].AsInteger(); }
+
+			i64 code = 0;
 		};
 	}
 
@@ -45,10 +48,50 @@ namespace daw::test {
 		EXPECT_EQ(getCode("{\"id\": 1, \"method\": \"transport.seek\", \"params\": {\"beat\": \"four\"}}"), -32602);
 		EXPECT_EQ(getCode("{\"id\": 1, \"method\": \"transport.seek\", \"params\": {\"beat\": 4, \"bar\": 1}}"), -32602);
 		EXPECT_EQ(getCode("{\"id\": 1, \"method\": \"project.undo\"}"), -32000);
+		EXPECT_EQ(getCode("{\"id\": 1, \"method\": \"app.info\", \"params\": [1]}"), -32602);
+		EXPECT_EQ(getCode("{\"id\": 1, \"method\": \"app.info\", \"params\": \"now\"}"), -32602);
+		EXPECT_EQ(getCode("{\"id\": 1, \"method\": \"app.info\", \"params\": []}"), 0);
 		EXPECT_EQ(Answer("{\"method\": \"transport.seek\", \"params\": {\"beat\": 4}}"), "");
 		EXPECT_EQ(rig.GetDocument().view.selectionStart, 4.0);
 		EXPECT_EQ(Ask("app.info")["marker"].AsNumber(), 4.0);
 		EXPECT_NE(Answer("{\"id\": \"a\", \"method\": \"app.info\"}").find("\"id\": \"a\""), std::string::npos);
+	}
+
+	TEST_F(ControlTest, ChecksListItems) {
+		AddTrack("Bass");
+		const auto fails = [&](const std::string& method, const std::string& params) {
+			const usize step = rig.GetStep();
+			Ask(method, params);
+			EXPECT_EQ(code, -32602) << params;
+			EXPECT_EQ(rig.GetStep(), step) << params;
+			return error;
+		};
+		const auto addNotes = [&](const std::string& notes) { return fails("clip.addNotes", "{\"track\": \"Bass\", \"start\": 0, \"length\": 4, \"notes\": " + notes + "}"); };
+		EXPECT_EQ(addNotes("[{\"pitch\": 40}, {\"pitch\": \"C3\"}]"), "clip.addNotes notes[1] needs \"pitch\" as integer");
+		EXPECT_EQ(addNotes("[60]"), "clip.addNotes notes[0] must be an object");
+		EXPECT_EQ(addNotes("[null]"), "clip.addNotes notes[0] must be an object");
+		EXPECT_EQ(addNotes("[{\"note\": 40}]"), "clip.addNotes notes[0] has no \"note\"");
+		const auto draw = [&](const std::string& points) { return fails("automation.set", "{\"owner\": \"Bass\", \"parameter\": \"Volume\", \"points\": " + points + "}"); };
+		EXPECT_EQ(draw("[{\"beat\": \"4\", \"value\": 0}]"), "automation.set points[0] needs \"beat\" as number");
+		EXPECT_EQ(draw("[{\"beat\": 4}]"), "automation.set points[0] needs \"value\"");
+	}
+
+	TEST_F(ControlTest, RefusedCallsChangeNothing) {
+		AddTrack("Bass");
+		Ask("track.set", "{\"track\": \"Bass\", \"color\": \"#102030\"}");
+		const usize step = rig.GetStep();
+		Ask("track.set", "{\"track\": \"Bass\", \"color\": \"red\", \"name\": \"Red\"}");
+		EXPECT_EQ(code, -32602);
+		Ask("transport.tempo", "{\"bpm\": 90, \"numerator\": 99}");
+		EXPECT_EQ(error, "unsupported time signature");
+		Ask("export.start", "{\"path\": \"Song.wav\", \"end\": 1, \"sampleRate\": 1}");
+		EXPECT_EQ(code, -32602);
+		EXPECT_FALSE(rig.session.IsExporting());
+		EXPECT_EQ(rig.GetStep(), step);
+		EXPECT_EQ(rig.Get().bpm, 120.0);
+		EXPECT_EQ(Ask("project.get")["tracks"].At(0)["color"].AsString(), "#102030");
+		Ask("track.set", "{\"track\": \"Bass\", \"color\": \"\"}");
+		EXPECT_EQ(Ask("project.get")["tracks"].At(0)["color"].AsString(), "");
 	}
 
 	TEST_F(ControlTest, TempoIsOneStep) {
@@ -62,6 +105,16 @@ namespace daw::test {
 		Ask("transport.tempo", "{\"bpm\": 100}");
 		EXPECT_EQ(error, "the tempo is automated (see automation.set)");
 		EXPECT_EQ(rig.Get().bpm, 90.0);
+	}
+
+	TEST_F(ControlTest, BeatsHaveLimits) {
+		AddTrack("Bass");
+		Ask("transport.seek", "{\"beat\": 1e300}");
+		EXPECT_EQ(Ask("app.info")["marker"].AsNumber(), 1e6);
+		Ask("clip.addNotes", "{\"track\": \"Bass\", \"start\": 1e17, \"length\": 1e17}");
+		const JSONValue clip = Ask("project.get")["tracks"].At(0)["clips"].At(0);
+		EXPECT_EQ(clip["start"].AsNumber(), 1e6);
+		EXPECT_EQ(clip["length"].AsNumber(), 1e6);
 	}
 
 	TEST_F(ControlTest, ListsMethods) {
@@ -147,6 +200,8 @@ namespace daw::test {
 		EXPECT_EQ((u64)devices.At(0)["id"].AsInteger(), rack);
 		Ask("device.add", std::format("{{\"owner\": {}, \"type\": \"Limiter\"}}", devices.At(0)["chains"].At(0)["id"].AsInteger()));
 		EXPECT_EQ(error, "");
+		Ask("device.add", std::format("{{\"owner\": {}, \"type\": \"Limiter\"}}", rack));
+		EXPECT_EQ(error, "can't add it there");
 		EXPECT_EQ(Ask("project.get")["tracks"].At(0)["devices"].At(0)["chains"].At(0)["devices"].At(0)["type"].AsString(), "Limiter");
 		Ask("device.remove", std::format("{{\"device\": {}}}", rack));
 		EXPECT_EQ(Ask("project.get")["tracks"].At(0)["devices"].Items().size(), 1u);
@@ -179,6 +234,8 @@ namespace daw::test {
 		Ask("export.start", std::format("{{\"path\": \"{}\", \"bits\": 32, \"end\": 1}}", song));
 		ASSERT_EQ(error, "");
 		EXPECT_TRUE(Ask("export.status")["running"].AsBool());
+		Ask("transport.play");
+		EXPECT_EQ(error, "wait until the export is done");
 		rig.FinishExport();
 		const JSONValue status = Ask("export.status");
 		EXPECT_FALSE(status["running"].AsBool());

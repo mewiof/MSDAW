@@ -27,6 +27,7 @@ namespace daw {
 			const char* type = "";
 			const char* description = "";
 			bool required = false;
+			std::vector<Argument> fields = {};
 		};
 		struct Call;
 		struct Method {

@@ -22,6 +22,7 @@ namespace daw {
 		JSONWriter& out;
 		bool again = false;
 		bool waits = false;
+		bool invalid = false;
 
 		Document& GetDocument() { return session.GetDocument(); }
 		const Project& Get() { return session.GetDocument().Get(); }
@@ -30,6 +31,20 @@ namespace daw {
 
 	namespace {
 		using Call = ControlCommands::Call;
+
+		constexpr f64 kLastBeat = 1e6;
+		constexpr f64 kLongestTail = 3600.0;
+		constexpr f64 kLowestRate = 8000.0;
+		constexpr f64 kHighestRate = 384000.0;
+
+		f64 ReadBeat(const JSONValue& value, f64 fallback = 0.0) {
+			return std::clamp(value.AsNumber(fallback), 0.0, kLastBeat);
+		}
+
+		Status Refuse(Call& call, std::string message) {
+			call.invalid = true;
+			return Status::Error(std::move(message));
+		}
 
 		const Track* FindTrack(Call& call, std::string_view argument, Status& status) {
 			const JSONValue& value = call.in[argument];
@@ -111,8 +126,8 @@ namespace daw {
 			std::vector<Note> notes;
 			for (const JSONValue& item : list.Items()) {
 				Note note;
-				note.start = std::max(item["start"].AsNumber(), 0.0);
-				note.duration = std::max(item["length"].AsNumber(1.0), edits::kMinNoteLength);
+				note.start = ReadBeat(item["start"]);
+				note.duration = std::max(ReadBeat(item["length"], 1.0), edits::kMinNoteLength);
 				note.pitch = (u8)std::clamp<i64>(item["pitch"].AsInteger(60), 0, 127);
 				note.velocity = (u8)std::clamp<i64>(item["velocity"].AsInteger(100), 1, 127);
 				notes.push_back(note);
@@ -269,13 +284,23 @@ namespace daw {
 			return {};
 		}
 
+		void WriteArguments(JSONWriter& out, std::string_view key, const std::vector<ControlCommands::Argument>& arguments) {
+			out.Key(key).BeginArray();
+			for (const ControlCommands::Argument& argument : arguments) {
+				out.BeginObject().Field("name", argument.name).Field("type", argument.type).Field("description", argument.description).Field("required", argument.required);
+				if (!argument.fields.empty())
+					WriteArguments(out, "fields", argument.fields);
+				out.EndObject();
+			}
+			out.EndArray();
+		}
+
 		Status ListMethods(Call& call) {
 			call.out.BeginArray();
 			for (const ControlCommands::Method& method : ControlCommands::GetMethods()) {
-				call.out.BeginObject().Field("name", method.name).Field("description", method.description).Key("arguments").BeginArray();
-				for (const ControlCommands::Argument& argument : method.arguments)
-					call.out.BeginObject().Field("name", argument.name).Field("type", argument.type).Field("description", argument.description).Field("required", argument.required).EndObject();
-				call.out.EndArray().EndObject();
+				call.out.BeginObject().Field("name", method.name).Field("description", method.description);
+				WriteArguments(call.out, "arguments", method.arguments);
+				call.out.EndObject();
 			}
 			call.out.EndArray();
 			return {};
@@ -383,8 +408,10 @@ namespace daw {
 		}
 
 		Status Play(Call& call) {
+			if (call.session.IsExporting())
+				return Status::Error("wait until the export is done");
 			if (call.Has("beat"))
-				call.session.SetMarker(std::max(call.in["beat"].AsNumber(), 0.0));
+				call.session.SetMarker(ReadBeat(call.in["beat"]));
 			call.session.Play();
 			return WriteDone(call);
 		}
@@ -400,7 +427,7 @@ namespace daw {
 		}
 
 		Status Seek(Call& call) {
-			const f64 beat = std::max(call.in["beat"].AsNumber(), 0.0);
+			const f64 beat = ReadBeat(call.in["beat"]);
 			call.session.SetMarker(beat);
 			if (call.session.GetEngine().IsPlaying())
 				call.session.GetEngine().Seek(beat);
@@ -410,7 +437,7 @@ namespace daw {
 		Status SetLoop(Call& call) {
 			ProjectView& view = call.GetDocument().view;
 			const f64 start = call.in["start"].AsNumber(view.loopStart);
-			const f64 end = call.in["end"].AsNumber(view.loopEnd);
+			const f64 end = ReadBeat(call.in["end"], view.loopEnd);
 			if (end <= start || start < 0.0)
 				return Status::Error("loop end must be after loop start");
 			view.loopStart = start;
@@ -450,12 +477,15 @@ namespace daw {
 			const Track* track = FindTrack(call, "track", status);
 			if (!track)
 				return status;
+			const Color color = ParseColor(call.in["color"].AsString());
+			if (!color && !call.in["color"].AsString().empty())
+				return Refuse(call, "\"color\" must be like \"#4080C0\" (or \"\" for none)");
 			call.GetDocument().Apply("Change Track", [&, id = track->id](Draft& draft) {
 				const JSONValue& in = call.in;
 				if (call.Has("name"))
 					edits::SetTrackName(draft, id, in["name"].AsString());
 				if (call.Has("color"))
-					edits::SetTrackColor(draft, {id}, ParseColor(in["color"].AsString()));
+					edits::SetTrackColor(draft, {id}, color);
 				if (call.Has("volumeDb"))
 					edits::SetParam(draft, {id, (ParamKey)MixerParam::Volume, {}}, in["volumeDb"].AsNumber());
 				if (call.Has("pan"))
@@ -484,7 +514,7 @@ namespace daw {
 			const Track* track = FindTrack(call, "track", status);
 			if (!track)
 				return status;
-			status = call.session.StartRender(track->id, call.in["start"].AsNumber(0.0), call.in["end"].AsNumber(edits::GetContentEnd(call.Get())));
+			status = call.session.StartRender(track->id, ReadBeat(call.in["start"]), ReadBeat(call.in["end"], edits::GetContentEnd(call.Get())));
 			return status ? WriteDone(call) : status;
 		}
 
@@ -513,11 +543,11 @@ namespace daw {
 				return status;
 			if (!edits::AcceptsClips(*track))
 				return Status::Error("groups/the master can't have clips");
-			const f64 length = call.in["length"].AsNumber();
+			const f64 length = ReadBeat(call.in["length"]);
 			if (length < clips::kMinLength)
 				return Status::Error("the clip is too short");
 			const std::string name = call.Has("name") ? call.in["name"].AsString() : track->name;
-			const ClipID clip = call.GetDocument().Apply("Add MIDI Clip", [&](Draft& draft) { return edits::AddMIDIClip(draft, track->id, std::max(call.in["start"].AsNumber(), 0.0), length, name, ReadNotes(call.in["notes"])); });
+			const ClipID clip = call.GetDocument().Apply("Add MIDI Clip", [&](Draft& draft) { return edits::AddMIDIClip(draft, track->id, ReadBeat(call.in["start"]), length, name, ReadNotes(call.in["notes"])); });
 			return WriteID(call, "clip", clip.value);
 		}
 
@@ -542,7 +572,7 @@ namespace daw {
 			audio.path = PathText(path);
 			audio.length = entry.sample->GetSeconds();
 			audio.fileLength = audio.length;
-			const ClipID clip = call.GetDocument().Apply("Add Audio Clip", [&](Draft& draft) { return edits::AddAudioClip(draft, track->id, std::max(call.in["start"].AsNumber(), 0.0), audio, PathText(path.stem())); });
+			const ClipID clip = call.GetDocument().Apply("Add Audio Clip", [&](Draft& draft) { return edits::AddAudioClip(draft, track->id, ReadBeat(call.in["start"]), audio, PathText(path.stem())); });
 			return WriteID(call, "clip", clip.value);
 		}
 
@@ -578,9 +608,9 @@ namespace daw {
 			call.GetDocument().Apply("Change Clip", [&, id = place.clip->id, target = track->id, start = place.clip->start](Draft& draft) {
 				const JSONValue& in = call.in;
 				if (call.Has("start") || call.Has("track"))
-					edits::MoveClips(draft, {{id, target, std::max(in["start"].AsNumber(start), 0.0)}});
+					edits::MoveClips(draft, {{id, target, ReadBeat(in["start"], start)}});
 				if (call.Has("length"))
-					edits::ResizeClipRight(draft, id, find::ClipByID(draft.Get(), id).clip->start + in["length"].AsNumber(), clips::kMinLength);
+					edits::ResizeClipRight(draft, id, find::ClipByID(draft.Get(), id).clip->start + ReadBeat(in["length"]), clips::kMinLength);
 				if (call.Has("name"))
 					edits::SetClipNames(draft, {id}, in["name"].AsString());
 				if (call.Has("enabled"))
@@ -649,7 +679,7 @@ namespace daw {
 				return Status::Error("set \"type\" or \"plugin\"");
 			}
 			const usize index = call.Has("index") ? (usize)std::max<i64>(call.in["index"].AsInteger(), 0) : (usize)-1;
-			if (!edits::CanHold(call.Get(), owner, *device))
+			if (call.session.GetControls().Find(owner).device || !edits::CanHold(call.Get(), owner, *device))
 				return Status::Error("can't add it there");
 			call.GetDocument().Apply(std::format("Add {}", GetDeviceTitle(*device)), [&](Draft& draft) { edits::InsertDevice(draft, owner, index, device); });
 			return WriteID(call, "device", device->id.value);
@@ -781,7 +811,7 @@ namespace daw {
 				const std::optional<f64> value = ReadValue(call, *param, item["value"], status);
 				if (!value)
 					return status;
-				points.push_back({{}, std::max(item["beat"].AsNumber(), 0.0), params::Clamp(spec, *value), item["tension"].AsFloat()});
+				points.push_back({{}, ReadBeat(item["beat"]), params::Clamp(spec, *value), item["tension"].AsFloat()});
 			}
 			call.GetDocument().Apply("Change Automation", [&](Draft& draft) {
 				edits::ClearCurve(draft, *param);
@@ -794,10 +824,12 @@ namespace daw {
 		Status StartExport(Call& call) {
 			Exporter::Settings settings;
 			settings.path = MakeAbsolute(TextPath(call.in["path"].AsString()));
-			settings.start = call.in["start"].AsNumber(0.0);
-			settings.end = call.in["end"].AsNumber(edits::GetContentEnd(call.Get()));
-			settings.tail = call.in["tail"].AsNumber(0.0);
-			settings.sampleRate = call.in["sampleRate"].AsNumber(0.0);
+			settings.start = ReadBeat(call.in["start"]);
+			settings.end = ReadBeat(call.in["end"], edits::GetContentEnd(call.Get()));
+			settings.tail = std::clamp(call.in["tail"].AsNumber(), 0.0, kLongestTail);
+			settings.sampleRate = call.in["sampleRate"].AsNumber();
+			if (settings.sampleRate != 0.0 && (settings.sampleRate < kLowestRate || settings.sampleRate > kHighestRate))
+				return Refuse(call, std::format("\"sampleRate\" must be {} to {}", kLowestRate, kHighestRate));
 			const i64 bits = call.in["bits"].AsInteger(24);
 			if (bits != 16 && bits != 24 && bits != 32)
 				return Status::Error("\"bits\" must be 16/24/32");
@@ -830,7 +862,7 @@ namespace daw {
 		static const Argument kClip = {"clip", "integer", "number", true};
 		static const Argument kDevice = {"device", "integer", "number", true};
 		static const Argument kOwner = {"owner", "", "number of a track/chain/device (or a track's name)", true};
-		static const Argument kNotes = {"notes", "array", "list of {start, length, pitch, velocity} (beats from the start of the clip's content, MIDI numbers)"};
+		static const Argument kNotes = {"notes", "array", "list of {start, length, pitch, velocity} (beats from the start of the clip's content, MIDI numbers)", false, {{"start", "number", "default: 0"}, {"length", "number", "default: 1"}, {"pitch", "integer", "default: 60"}, {"velocity", "integer", "default: 100"}}};
 		static const Argument kDiscard = {"discard", "boolean", "true to discard unsaved changes"};
 		static const std::vector<Method> kMethods = {
 			{"rpc.methods", "Lists methods + arguments", {}, ListMethods},
@@ -861,7 +893,7 @@ namespace daw {
 			{"clip.addNotes", "Adds a MIDI clip (cuts clips below it)", {kTrack, {"start", "number", "beat", true}, {"length", "number", "beats", true}, kNotes, {"name", "string", ""}}, AddNotes},
 			{"clip.addFile", "Adds a clip for a sound file", {kTrack, {"start", "number", "beat", true}, {"path", "string", "WAV/AIFF/FLAC/MP3/OGG", true}}, AddFile},
 			{"clip.set", "Changes a clip (last 5 only for audio clips)", {kClip, {"track", "", "moves the clip to this track"}, {"start", "number", "beat"}, {"length", "number", "beats"}, {"name", "string", ""}, {"enabled", "boolean", ""}, {"warp", "boolean", "follow the tempo"}, {"semitones", "number", ""}, {"cents", "number", ""}, {"gainDb", "number", ""}, {"fadeIn", "number", "beats"}, {"fadeOut", "number", "beats"}}, SetClip},
-			{"clip.setNotes", "Replaces the notes of a MIDI clip + linked clips", {kClip, {"notes", "array", kNotes.description, true}}, SetNotes},
+			{"clip.setNotes", "Replaces the notes of a MIDI clip + linked clips", {kClip, {"notes", "array", kNotes.description, true, kNotes.fields}}, SetNotes},
 			{"clip.remove", "Deletes a clip", {kClip}, RemoveClip},
 
 			{"device.types", "Lists built-in devices", {}, ListDeviceTypes},
@@ -874,7 +906,7 @@ namespace daw {
 			{"device.loadState", "Loads a plugin's state from a file", {kDevice, {"path", "string", "", true}}, LoadState},
 
 			{"automation.get", "Returns automation points of a parameter", {kOwner, {"parameter", "string", "name", true}}, GetAutomation},
-			{"automation.set", "Replaces automation points of a parameter (empty list to remove)", {kOwner, {"parameter", "string", "name", true}, {"points", "array", "list of {beat, value, tension} (tension bends the line to the next point, -0.99 to 0.99)", true}}, SetAutomation},
+			{"automation.set", "Replaces automation points of a parameter (empty list to remove)", {kOwner, {"parameter", "string", "name", true}, {"points", "array", "list of {beat, value, tension} (tension bends the line to the next point, -0.99 to 0.99)", true, {{"beat", "number", "default: 0"}, {"value", "", "number or text like \"-6 dB\"", true}, {"tension", "number", "default: 0"}}}}, SetAutomation},
 
 			{"export.start", "Renders to a WAV file (no playback meanwhile)", {{"path", "string", "", true}, {"start", "number", "beat"}, {"end", "number", "beat (default: end of the song)"}, {"tail", "number", "max seconds of tail after the end"}, {"bits", "integer", "16, 24 or 32"}, {"sampleRate", "number", "default: rate of the sound device"}, {"dither", "boolean", "only for 16 bits (default: true)"}}, StartExport},
 			{"export.status", "Returns progress of an export (or the last result)", {}, GetExportStatus},
@@ -899,19 +931,26 @@ namespace daw {
 			return true;
 		}
 
-		std::string Check(const ControlCommands::Method& method, const JSONValue& in) {
-			for (const ControlCommands::Argument& argument : method.arguments) {
+		std::string Check(const std::vector<ControlCommands::Argument>& arguments, const JSONValue& in) {
+			if (!in.IsObject())
+				return "must be an object";
+			for (const ControlCommands::Argument& argument : arguments) {
 				const JSONValue& value = in[argument.name];
 				if (value.GetKind() == JSONValue::Kind::Null) {
 					if (argument.required)
-						return std::format("{} needs \"{}\"", method.name, argument.name);
-				} else if (!Fits(value, argument.type)) {
-					return std::format("\"{}\" must be a {}", argument.name, argument.type);
+						return std::format("needs \"{}\"", argument.name);
+					continue;
+				}
+				if (!Fits(value, argument.type))
+					return std::format("needs \"{}\" as {}", argument.name, argument.type);
+				for (usize i = 0; !argument.fields.empty() && i < value.Items().size(); ++i) {
+					if (const std::string wrong = Check(argument.fields, value.Items()[i]); !wrong.empty())
+						return std::format("{}[{}] {}", argument.name, i, wrong);
 				}
 			}
 			for (const JSONValue::Member& member : in.Members()) {
-				if (std::ranges::none_of(method.arguments, [&](const ControlCommands::Argument& argument) { return member.first == argument.name; }))
-					return std::format("{} has no \"{}\"", method.name, member.first);
+				if (std::ranges::none_of(arguments, [&](const ControlCommands::Argument& argument) { return member.first == argument.name; }))
+					return std::format("has no \"{}\"", member.first);
 			}
 			return {};
 		}
@@ -942,11 +981,16 @@ namespace daw {
 		const auto method = std::ranges::find_if(methods, [&](const Method& known) { return name == known.name; });
 		if (method == methods.end())
 			return MakeError(id, -32601, std::format("no method \"{}\" (see rpc.methods)", name));
-		if (const std::string wrong = Check(*method, request["params"]); !wrong.empty())
-			return MakeError(id, -32602, wrong);
+		// some clients send [] for nothing
+		JSONValue none;
+		JSONValue::Parse("{}", none);
+		const bool isEmpty = request["params"].GetKind() == JSONValue::Kind::Null || (request["params"].IsArray() && request["params"].Items().empty());
+		const JSONValue& params = isEmpty ? none : request["params"];
+		if (const std::string wrong = Check(method->arguments, params); !wrong.empty())
+			return MakeError(id, -32602, params.IsObject() ? std::format("{} {}", name, wrong) : "\"params\" " + wrong);
 
 		JSONWriter result(true);
-		Call call = {mSession, mHooks, request["params"], result, mAgain};
+		Call call = {mSession, mHooks, params, result, mAgain};
 		const Status status = method->run(call);
 		mAgain = call.waits;
 		if (call.waits)
@@ -954,7 +998,7 @@ namespace daw {
 		if (id.GetKind() == JSONValue::Kind::Null)
 			return std::string();
 		if (!status)
-			return MakeError(id, -32000, status.message);
+			return MakeError(id, call.invalid ? -32602 : -32000, status.message);
 		JSONWriter out(true);
 		BeginAnswer(out, id).Key("result").Raw(result.GetText()).EndObject();
 		return out.TakeText();

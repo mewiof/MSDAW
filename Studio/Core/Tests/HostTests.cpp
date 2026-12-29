@@ -1,6 +1,7 @@
 #include "Base/File.h"
 #include "Base/Process.h"
 #include "Host/CloseGuard.h"
+#include "Host/FileDrops.h"
 #include "Host/HeldNotes.h"
 #include "Host/VST2Types.h"
 #include "Host/VST3Support.h"
@@ -490,6 +491,14 @@ namespace daw::test {
 		EXPECT_TRUE(guard.TakeRequest());
 		EXPECT_FALSE(guard.TakeRequest());
 		guard.Release();
+		CloseAppWindow(window);
+	}
+
+	HIDDEN_TEST(FileDropsTest, WindowTakesFiles) {
+		void* window = OpenAppWindow();
+		EXPECT_FALSE(TakesFiles(window));
+		AcceptFileDrops(GetDisplay(), window);
+		EXPECT_TRUE(TakesFiles(window));
 		CloseAppWindow(window);
 	}
 

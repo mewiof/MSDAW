@@ -27,6 +27,7 @@ namespace daw::test {
 	void PressSpace(void* window);
 	void DragBottom(void* window, i32 pixels);
 	bool IsResizable(void* window);
+	bool TakesFiles(void* window);
 	std::string GetWindowTitle(void* window);
 
 	std::string RunProgram(const std::string& program, const std::vector<std::string>& arguments, const std::string& input, u32& code);

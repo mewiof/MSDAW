@@ -162,6 +162,10 @@ namespace daw::test {
 		return (ReadProperty<long>(window, "WM_NORMAL_HINTS").at(0) & PMaxSize) == 0;
 	}
 
+	bool TakesFiles(void* window) {
+		return ReadProperty<long>(window, "XdndAware") == std::vector<long>{5};
+	}
+
 	std::string GetWindowTitle(void* window) {
 		const std::vector<char> title = ReadProperty<char>(window, "_NET_WM_NAME");
 		return {title.begin(), title.end()};

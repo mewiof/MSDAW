@@ -4,6 +4,7 @@
 #include "Base/Process.h"
 #include "Base/Text.h"
 #include "Host/EditorWindow.h"
+#include "Host/FileDrops.h"
 
 #include "Shalltear/Core/Frame/FrameStages.h"
 
@@ -75,6 +76,8 @@ namespace daw {
 		if (window.IsValid()) {
 			mCloseGuard.Hold(window->GetNativeHandle().display, window->GetNativeHandle().window);
 			mSystemLoop.Hold(window->GetNativeHandle().window);
+			if (!HasFlag(window->GetFlags(), WindowFlags::AcceptFileDrops))
+				AcceptFileDrops(window->GetNativeHandle().display, window->GetNativeHandle().window);
 			// a dialog of a plugin can also run a loop in the middle of a frame
 			FrameStages::Register(FrameStage::Update, FrameStagePosition::Early, [](const FrameStageArgs&, void*) { WindowSystem::SetModalTickCallback(nullptr, nullptr); }, nullptr, this);
 			FrameStages::Register(FrameStage::Render, FrameStagePosition::Late, [](const FrameStageArgs&, void* app) { WindowSystem::SetModalTickCallback(&RunFrame, app); }, this, this);

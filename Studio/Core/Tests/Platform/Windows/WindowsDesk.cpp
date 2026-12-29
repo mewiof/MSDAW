@@ -74,6 +74,10 @@ namespace daw::test {
 		return (GetWindowLongPtrW((HWND)window, GWL_STYLE) & WS_THICKFRAME) != 0;
 	}
 
+	bool TakesFiles(void* window) {
+		return (GetWindowLongPtrW((HWND)window, GWL_EXSTYLE) & WS_EX_ACCEPTFILES) != 0;
+	}
+
 	std::string GetWindowTitle(void* window) {
 		wchar_t title[64] = {};
 		GetWindowTextW((HWND)window, title, 64);
